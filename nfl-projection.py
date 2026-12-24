@@ -110,6 +110,30 @@ def render_advertisement():
 </section>"""
 
 
+def render_nbaedge_advertisement():
+    return """
+<!--NBAEDGEADVERTISEMENT-->
+<section class="ad-box" data-ad-asset="nba-edge" aria-label="The NBA Edge advertisement" style="padding:0; overflow:hidden; background:#080808; border-color:#333;">
+    <a href="https://thenfledge.github.io/TheNBAEdge/index.html" target="_blank" rel="noopener noreferrer" style="position:relative; display:flex; align-items:center; justify-content:center; min-height:250px; color:#fff; text-align:center; text-decoration:none; font-family:Arial, sans-serif;">
+        <img src="https://thenfledge.github.io/TheNFLEdge/images/nbaedge-banner.jpg" alt="" loading="lazy" style="position:absolute; inset:0; width:100%; height:100%; max-width:none; object-fit:cover; object-position:center; opacity:.45;">
+        <div class="ad-inner" style="position:relative; width:100%; padding:24px 20px; background:linear-gradient(90deg, rgba(0,0,0,.76), rgba(0,0,0,.48), rgba(0,0,0,.76));">
+            <div class="nba-heading-row">
+                <img class="nba-logo" src="https://thenfledge.github.io/TheNBAEdge/images/legacy-basketball.svg" alt="The NBA Edge" style="width:72px;height:72px;max-width:none;margin:0;flex:0 0 auto;">
+                <h2 style="color:#7bc8ff;">Looking for more winners?</h2>
+                <img class="nba-logo" src="https://thenfledge.github.io/TheNBAEdge/images/legacy-basketball.svg" alt="The NBA Edge" style="width:72px;height:72px;max-width:none;margin:0;flex:0 0 auto;">
+            </div>
+            <div class="nba-text-box">
+                <h3 class="nba-tagline">Get the Winning Edge every night!</h3>
+                <p class="nba-return">Greggy the Greek's NBA Edge 2.0 is BACK!</p>
+                <p>Computer-generated NBA score projections.<br>Every game. Every night. Absolutely FREE!</p>
+                <p class="nba-proof"><span aria-hidden="true">&#128293;</span> 2026 Pilot Program Projects Winners at BETTER than 60% <span aria-hidden="true">&#128293;</span></p>
+            </div>
+            <div><span style="display:inline-block; padding:12px 20px; border-radius:5px; background:#187bc7; color:#fff; font-weight:700;">Get Tonight's NBA Winners &rarr;</span></div>
+        </div>
+    </a>
+</section>"""
+
+
 def render_feeshvertisement():
     return """<!--FEESHVERTISEMENT-->
 <section class="ad-box" aria-label="Advertisement">
@@ -161,6 +185,8 @@ def render_week(matchups, stats):
             sections.append(render_feeshvertisement())
         elif group_start == 4:
             sections.append(render_chw_advertisement())
+        elif group_start == 8:
+            sections.append(render_nbaedge_advertisement())
         else:
             sections.append(render_advertisement())
     return "\n".join(sections)

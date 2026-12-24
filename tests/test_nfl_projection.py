@@ -106,6 +106,18 @@ class NflProjectionTests(unittest.TestCase):
             validate.assert_called_once_with(3)
             manifest.assert_called_once_with(3, canonical)
 
+    def test_nba_edge_ad_is_in_weekly_output(self):
+        html = PROJECTION.render_week([], {})
+
+        self.assertEqual(html.count("<!--NBAEDGEADVERTISEMENT-->"), 1)
+        self.assertIn('href="https://thenfledge.github.io/TheNBAEdge/index.html"', html)
+        self.assertIn("Get the Winning Edge every night!", html)
+        self.assertIn("Greggy the Greek's NBA Edge 2.0 is BACK!", html)
+        self.assertIn("Computer-generated NBA score projections.<br>Every game. Every night. Absolutely FREE!", html)
+        self.assertIn("2026 Pilot Program Projects Winners at BETTER than 60%", html)
+        self.assertEqual(html.count('aria-hidden="true">&#128293;</span>'), 2)
+        self.assertIn("Get Tonight's NBA Winners &rarr;", html)
+
 
 if __name__ == "__main__":
     unittest.main()
