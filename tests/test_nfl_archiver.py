@@ -15,6 +15,12 @@ SPEC.loader.exec_module(ARCHIVER)
 
 
 class NflArchiverTests(unittest.TestCase):
+    def test_archive_week_labels(self):
+        summary = {"winner_win": 0, "winner_loss": 0, "winner_push": 0, "ats_win": 0, "ats_loss": 0, "ats_push": 0}
+        self.assertIn("Week 2*</a>", ARCHIVER.row_html(2, summary))
+        self.assertIn("Week 3</a>", ARCHIVER.row_html(3, summary))
+        self.assertIn("Week 4</a>", ARCHIVER.row_html(4, summary))
+
     @staticmethod
     def write_state(path, issue_name, issue_path):
         path.write_text(json.dumps({

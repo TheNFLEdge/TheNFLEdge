@@ -141,9 +141,12 @@ def percentage(wins, losses):
 
 
 def row_html(week, summary):
+    week_label = f"Week {week}*"
+    if week != 2:
+        week_label = f"Week {week}"
     return (
         f'<tr data-week="{week}">'
-        f'<td><a href="./nfle26-{week:02d}F.htm">Week {week}</a></td>'
+        f'<td><a href="./nfle26-{week:02d}F.htm">{week_label}</a></td>'
         f'<td>{summary["winner_win"]}-{summary["winner_loss"]}-{summary["winner_push"]}</td>'
         f'<td>{percentage(summary["winner_win"], summary["winner_loss"])}</td>'
         f'<td>{summary["ats_win"]}-{summary["ats_loss"]}-{summary["ats_push"]}</td>'
