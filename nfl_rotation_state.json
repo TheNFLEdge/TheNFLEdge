@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "season": 2026,
-  "active_week": 16,
-  "active_issue": "nfle26-16.htm",
-  "active_issue_sha256": "d9013f0fe598064ec101af088b7d56c27b458e8c4555e9d78383cdb6d4e7145e",
-  "generated_at": "2026-12-22T16:01:43.460895Z",
+  "active_week": 17,
+  "active_issue": "nfle26-17.htm",
+  "active_issue_sha256": "508b12444bf886d1c5d676ee389125196ba7045006541e50727c1710fcb5d7b2",
+  "generated_at": "2026-12-29T16:41:46.729532Z",
   "generated_by": "rotation",
   "viewport": "nfleTMP.htm"
 }
