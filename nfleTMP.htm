@@ -28,6 +28,17 @@
         .ad-box a { color: #ffd700; }
         .ad-box .ad-image { margin-bottom: 14px; text-align: center; }
         .ad-box img { display: block; width: min(320px, 100%); height: auto; margin: 0 auto; }
+        .nba-edge-ad { padding: 0; overflow: hidden; background: #292d32; border-color: #494e54; }
+        .ad-box .nba-edge-ad__link { display: flex; align-items: center; gap: clamp(20px, 4vw, 42px); min-height: 200px; padding: clamp(22px, 5vw, 42px); color: #fff; text-align: left; text-decoration: none; font-family: Arial, sans-serif; }
+        .nba-edge-ad__art { flex: 0 0 clamp(72px, 10vw, 112px); }
+        .ad-box .nba-edge-ad__ball { width: 100%; max-width: none; height: auto; margin: 0; filter: drop-shadow(0 8px 8px rgba(0,0,0,.35)); animation: nba-edge-bounce 1.25s ease-in-out infinite; }
+        .nba-edge-ad__copy { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+        .nba-edge-ad__kicker { color: #8bcdf8; font: 800 12px/1.2 Arial, sans-serif; letter-spacing: 1.8px; text-transform: uppercase; }
+        .nba-edge-ad__headline { color: #fff; font: 800 clamp(24px, 4vw, 36px)/1.1 Arial, sans-serif; }
+        .nba-edge-ad__description { color: #e1e4e7; font: 16px/1.5 Arial, sans-serif; }
+        .nba-edge-ad__cta { display: inline-block; margin-top: 6px; padding: 10px 16px; border-radius: 5px; background: #187bc7; color: #fff; font: 700 14px/1.2 Arial, sans-serif; }
+        .nba-edge-ad__link:hover .nba-edge-ad__cta { background: #1167a8; }
+        @keyframes nba-edge-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
 
         .site-bar { background: #080808; border-bottom: 2px solid var(--red); color: #fff; font-family: Arial, sans-serif; }
         .site-bar-inner { max-width: 1030px; margin: 0 auto; padding: 8px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -42,7 +53,7 @@
         .site-bar a:focus-visible { outline: 3px solid #e8a43c; outline-offset: 2px; }
         .site-banner-link { display: block; width: min(1120px, 100%); margin: 0 auto; }
         .site-banner { display: block; width: 100%; height: auto; }
-        @media (prefers-reduced-motion: reduce) { .brand-mark img { animation: none; } }
+        @media (prefers-reduced-motion: reduce) { .brand-mark img, .nba-edge-ad__ball { animation: none; } }
 
         @media (max-width: 560px) {
             .site-bar-inner { flex-direction: column; align-items: flex-start; gap: 0; padding: 12px 12px 4px; }
@@ -62,6 +73,10 @@
             .ad-box { min-width: 0; padding: 16px; }
             .ad-box h2 { font-size: 19px; }
             .ad-box p { font-size: 15px; }
+            .ad-box .nba-edge-ad__link { gap: 16px; min-height: 0; padding: 18px; }
+            .nba-edge-ad__art { flex-basis: 64px; }
+            .nba-edge-ad__headline { font-size: 24px; }
+            .nba-edge-ad__description { font-size: 14px; }
         }
     </style>
 </head>
@@ -90,18 +105,26 @@
             <p class="intro">Computer-generated score projections from Greggy the Greek's PanaGeoTech formula.</p>
         </header>
         <section class="game-list" aria-label="NFL weekly projections">
-            <article class="game-card" data-game="BAL-CIN"><h2>Game 1: BAL @ CIN</h2><p class="line">Line: CIN -8.5 O/U 51.5</p><table><tr><td><b>Projected Score:</b></td><td>BAL 21 - CIN 25</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-BAL-CIN--></td></tr></table></article>
+            <article class="game-card" data-game="BAL-CIN"><h2>Game 1: BAL @ CIN</h2><p class="line">Line: CIN -11.5 O/U 52.5</p><table><tr><td><b>Projected Score:</b></td><td>BAL 21 - CIN 25</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-BAL-CIN--></td></tr></table></article>
+<article class="game-card" data-game="WSH-JAX"><h2>Game 2: WSH @ JAX</h2><p class="line">Line: JAX -6.5 O/U 43.5</p><table><tr><td><b>Projected Score:</b></td><td>WSH 19 - JAX 23</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-WSH-JAX--></td></tr></table></article>
+<article class="game-card" data-game="KC-LAC"><h2>Game 3: KC @ LAC</h2><p class="line">Line: KC -7.5 O/U 43.5</p><table><tr><td><b>Projected Score:</b></td><td>KC 21 - LAC 22</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-KC-LAC--></td></tr></table></article>
+<article class="game-card" data-game="NO-ATL"><h2>Game 4: NO @ ATL</h2><p class="line">Line: NO -2.5 O/U 45.5</p><table><tr><td><b>Projected Score:</b></td><td>NO 28 - ATL 18</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-NO-ATL--></td></tr></table></article>
 <!--NBAEDGEADVERTISEMENT-->
-<section class="ad-box" data-ad-asset="nba-edge" aria-label="The NBA Edge advertisement" style="padding:0; overflow:hidden; background:#080808; border-color:#333;">
-    <a href="https://thenfledge.github.io/TheNBAEdge/index.html" target="_blank" rel="noopener noreferrer" style="position:relative; display:flex; align-items:center; justify-content:center; min-height:250px; color:#fff; text-align:center; text-decoration:none; font-family:Arial, sans-serif;">
-        <img src="https://thenfledge.github.io/TheNFLEdge/images/nbaedge-banner.jpg" alt="" loading="lazy" style="position:absolute; inset:0; width:100%; height:100%; max-width:none; object-fit:cover; object-position:center; opacity:.45;">
-        <div style="position:relative; width:100%; padding:24px 20px; background:linear-gradient(90deg, rgba(0,0,0,.76), rgba(0,0,0,.48), rgba(0,0,0,.76));">
-            <h2 style="color:#7bc8ff;">Can't get enough winners?</h2>
-            <p><strong style="color:#fff;">Get the edge every night.</strong> The NBA Edge is back with Greggy the Greek's NBA Edge 2.0&mdash;a computer-generated projection engine serving up score projections for every NBA game, every night.</p>
-            <span style="display:inline-block; padding:12px 20px; border-radius:5px; background:#187bc7; color:#fff; font-weight:700;">Explore The NBA Edge &rarr;</span>
-        </div>
+<section class="ad-box nba-edge-ad" data-ad-asset="nba-edge" aria-label="The NBA Edge advertisement">
+    <a class="nba-edge-ad__link" href="https://thenfledge.github.io/TheNBAEdge/index.html" target="_blank" rel="noopener noreferrer">
+        <span class="nba-edge-ad__art"><img class="nba-edge-ad__ball" src="https://thenfledge.github.io/TheNBAEdge/images/legacy-basketball.svg" alt="" loading="lazy"></span>
+        <span class="nba-edge-ad__copy">
+            <span class="nba-edge-ad__kicker">The NBA Edge</span>
+            <strong class="nba-edge-ad__headline">Get the edge every day.</strong>
+            <span class="nba-edge-ad__description">As the NFL season winds down, get daily NBA game projections from Greggy the Greek's PanaGeoTech formula.</span>
+            <span class="nba-edge-ad__cta">Explore The NBA Edge &rarr;</span>
+        </span>
     </a>
 </section>
+<article class="game-card" data-game="IND-CLE"><h2>Game 5: IND @ CLE</h2><p class="line">Line: CLE -6 O/U 40.5</p><table><tr><td><b>Projected Score:</b></td><td>IND 16 - CLE 23</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-IND-CLE--></td></tr></table></article>
+<article class="game-card" data-game="NYG-DAL"><h2>Game 6: NYG @ DAL</h2><p class="line">Line: DAL -3 O/U 53.5</p><table><tr><td><b>Projected Score:</b></td><td>NYG 20 - DAL 16</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-NYG-DAL--></td></tr></table></article>
+<article class="game-card" data-game="PIT-TEN"><h2>Game 7: PIT @ TEN</h2><p class="line">Line: TEN +2.5 O/U 38.5</p><table><tr><td><b>Projected Score:</b></td><td>PIT 12 - TEN 19</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-PIT-TEN--></td></tr></table></article>
+<article class="game-card" data-game="BUF-MIA"><h2>Game 8: BUF @ MIA</h2><p class="line">Line: MIA +15.5 O/U 43.5</p><table><tr><td><b>Projected Score:</b></td><td>BUF 34 - MIA 13</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-BUF-MIA--></td></tr></table></article>
 <!--CHWVERTISEMENT-->
 <section class="ad-box" aria-label="Advertisement" style="padding:0; background:#0F2C59; border:1px solid #0F2C59; overflow:hidden;">
     <a href="https://propropertylist.com/chw/" target="_blank" rel="noopener noreferrer" style="display:block; text-decoration:none; color:#fff;">
@@ -120,6 +143,10 @@
         </div>
     </a>
 </section>
+<article class="game-card" data-game="MIN-NYJ"><h2>Game 9: MIN @ NYJ</h2><p class="line">Line: MIN -4.5 O/U 38.5</p><table><tr><td><b>Projected Score:</b></td><td>MIN 16 - NYJ 26</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-MIN-NYJ--></td></tr></table></article>
+<article class="game-card" data-game="LAR-TB"><h2>Game 10: LAR @ TB</h2><p class="line">Line: LAR -3.5 O/U 40.5</p><table><tr><td><b>Projected Score:</b></td><td>LAR 15 - TB 26</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-LAR-TB--></td></tr></table></article>
+<article class="game-card" data-game="SEA-CAR"><h2>Game 11: SEA @ CAR</h2><p class="line">Line: CAR +3.5 O/U 45.5</p><table><tr><td><b>Projected Score:</b></td><td>SEA 32 - CAR 25</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-SEA-CAR--></td></tr></table></article>
+<article class="game-card" data-game="LV-ARI"><h2>Game 12: LV @ ARI</h2><p class="line">Line: LV -5.5 O/U 46.5</p><table><tr><td><b>Projected Score:</b></td><td>LV 28 - ARI 18</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-LV-ARI--></td></tr></table></article>
 <!--ADVERTISEMENT-->
 <section class="ad-box" aria-label="Advertisement">
     <h2>Save on insurance with Liberty Mutual</h2>
@@ -127,6 +154,10 @@
     <p class="ad-image"><a href="https://www.libertymutual.com/gregpanagiotatos-fl-445190?selectedOpt=auto_home" target="_blank" rel="noopener noreferrer"><img src="https://blogger.googleusercontent.com/img/a/AVvXsEhJW-A8S78eGMtpVFkeRci_bw-7VWlCoeciRZcJUMWjB5DtjShq5VkTHQlfviT-NDUGojGsGqKbT8zLU4t3oS4JQoMVNmz-APnV0M1wqcPtuF2iaM8FstJqH6miChLR22EFbW1-SqAQ4n79OK1KSedBJ4Xi4AKF46QX8cfArNfGwKf5aMUxoKuOYG68SYc" alt="Liberty Mutual" loading="lazy"></a></p>
     <p>Call a licensed insurance agent at <strong>800-266-0644</strong> and mention client number <strong>445190</strong>.</p>
 </section>
+<article class="game-card" data-game="DET-CHI"><h2>Game 13: DET @ CHI</h2><p class="line">Line: CHI -5.5 O/U 49.5</p><table><tr><td><b>Projected Score:</b></td><td>DET 28 - CHI 25</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-DET-CHI--></td></tr></table></article>
+<article class="game-card" data-game="PHI-SF"><h2>Game 14: PHI @ SF</h2><p class="line">Line: SF -16.5 O/U 41.5</p><table><tr><td><b>Projected Score:</b></td><td>PHI 11 - SF 29</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-PHI-SF--></td></tr></table></article>
+<article class="game-card" data-game="DEN-NE"><h2>Game 15: DEN @ NE</h2><p class="line">Line: NE +2.5 O/U 38.5</p><table><tr><td><b>Projected Score:</b></td><td>DEN 28 - NE 18</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-DEN-NE--></td></tr></table></article>
+<article class="game-card" data-game="HOU-GB"><h2>Game 16: HOU @ GB</h2><p class="line">Line: GB -3.5 O/U 41.5</p><table><tr><td><b>Projected Score:</b></td><td>HOU 14 - GB 23</td></tr><tr><td><b>Final Score:</b></td><td><!--FINAL-SCORE-HOU-GB--></td></tr></table></article>
 <!--FEESHVERTISEMENT-->
 <section class="ad-box" aria-label="Advertisement">
     <a href="https://open.spotify.com/artist/6fa6DV6wh6WscR3R7fWAyI" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit;">

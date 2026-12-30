@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "season": 2026,
+  "active_week": 17,
+  "active_issue": "nfle26-17.htm",
+  "source_state_sha256": "508b12444bf886d1c5d676ee389125196ba7045006541e50727c1710fcb5d7b2",
+  "recovered_issue_sha256": "5b43267a0b0a475b3dbb1fb0b58e13500525720b28de6559a281f0868186a221",
+  "generated_at": "2026-12-30T22:32:45.002935Z",
+  "generated_by": "manual-projection-recovery"
+}
