@@ -16,6 +16,7 @@ const {
     parseTargetOverride,
     recoverProjections,
     resolveTargetWeek,
+    fetchEvents,
     requestJson,
     rotate,
     validateProjectionInputs,
@@ -222,6 +223,16 @@ async function verifyRequestIsolation() {
         };
         await assert.rejects(requestJson('https://example.test/data', {}, 'test API'), /persistent network failure/);
         assert.strictEqual(attempts, 2);
+
+        let requestedUrl;
+        global.fetch = async url => {
+            requestedUrl = new URL(url);
+            return { ok: true, json: async () => ({ events: [] }) };
+        };
+        await fetchEvents(2026, 2, undefined, 17);
+        assert.strictEqual(requestedUrl.searchParams.get('week'), '17');
+        await fetchEvents(2026, 2);
+        assert.strictEqual(requestedUrl.searchParams.has('week'), false);
     } finally {
         global.fetch = originalFetch;
     }
@@ -269,7 +280,8 @@ async function verifyProjectionRecoveryGuardrails() {
     const before = protectedFiles.map(file => fs.readFileSync(file));
     const events = [
         ...Array.from({ length: 16 }, (_, index) => scheduleEvent(16, index, true)),
-        ...Array.from({ length: 15 }, (_, index) => scheduleEvent(17, index, false))
+        ...Array.from({ length: 15 }, (_, index) => scheduleEvent(17, index, false)),
+        { ...scheduleEvent(18, 0, true), season: { year: 2025, type: 2 } }
     ];
     const recoveryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nfl-projection-recovery-'));
     const recoveryIssuePath = path.join(recoveryRoot, 'nfle26-17.htm');
@@ -295,12 +307,17 @@ async function verifyProjectionRecoveryGuardrails() {
     let generatorCalls = 0;
 
     try {
+        const rotationWeeksRequested = [];
         await assert.rejects(rotate({ recordSuccess() {} }, {
             rootDir: root,
             season: 2026,
             targetWeek: 17,
-            fetchEvents: async () => events
+            fetchEvents: async (_season, _seasonType, _runContext, week) => {
+                rotationWeeksRequested.push(week);
+                return events;
+            }
         }), /expected 16 regular-season matchups, received 15/);
+        assert.deepStrictEqual(rotationWeeksRequested, [undefined, 16, 17]);
         assert.deepStrictEqual(protectedFiles.map(file => fs.readFileSync(file)), before);
 
         let fetched = false;
@@ -330,21 +347,29 @@ async function verifyProjectionRecoveryGuardrails() {
         assert.strictEqual(generatorCalls, 0);
         assert.deepStrictEqual(recoveryProtected.map(file => fs.readFileSync(file)), recoveryBefore);
 
-        const completeEvents = [
+        const completeCalendarEvents = [
             ...Array.from({ length: 16 }, (_, index) => scheduleEvent(16, index, true)),
-            ...Array.from({ length: 16 }, (_, index) => scheduleEvent(17, index, false))
+            scheduleEvent(17, 0, false),
+            { ...scheduleEvent(18, 0, true), season: { year: 2025, type: 2 } },
+            { ...scheduleEvent(1, 0, false), season: { year: 2026, type: 1 } }
         ];
+        const completeWeekEvents = Array.from({ length: 16 }, (_, index) => scheduleEvent(17, index, false));
+        const recoveryWeeksRequested = [];
         await recoverProjections({ recordSuccess() {} }, {
             rootDir: recoveryRoot,
             season: 2026,
             week: 17,
-            fetchEvents: async () => completeEvents,
+            fetchEvents: async (_season, _seasonType, _runContext, requestedWeek) => {
+                recoveryWeeksRequested.push(requestedWeek);
+                return requestedWeek === undefined ? completeCalendarEvents : completeWeekEvents;
+            },
             mergeOdds: async matchups => matchups,
             generate: ({ handoff }) => {
                 generatorCalls += 1;
                 assert.strictEqual(handoff.matchups.length, 16);
             }
         });
+        assert.deepStrictEqual(recoveryWeeksRequested, [undefined, 17]);
         assert.strictEqual(generatorCalls, 1);
         assert.deepStrictEqual(recoveryProtected.map(file => fs.readFileSync(file)), recoveryBefore);
         const recoveredHtml = completedIssueHtml(17);

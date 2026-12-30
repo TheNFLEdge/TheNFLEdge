@@ -28,7 +28,7 @@ After publishing these files to GitHub Pages:
 
 Normal rotation is strictly sequential:
 
-1. `npm run fetch:nfl` runs rotate mode, validates the manifest and canonical checksum, fetches ESPN data, and resolves the calendar target using schedule dates.
+1. `npm run fetch:nfl` runs rotate mode, validates the manifest and canonical checksum, fetches ESPN season data plus complete schedules for the active and next weeks, and resolves the calendar target using schedule dates. Calendar-year results can contain adjacent NFL seasons, preseason events, or omit January games; unrelated events are excluded and week-specific schedules supply complete date windows and matchups.
 2. If the active issue is incomplete, rotation stops without archiving or generating a later week.
 3. Once complete, final scores and W/ATS/O-U annotations are finalized in the canonical issue, its manifest checksum is updated, and `npm run archive:nfl` moves it to `archives/2026/nfle26-NNF.htm` (for example, `nfle26-01F.htm`) and updates the season table.
 4. `npm run generate:projections` validates that the handoff is exactly the next week, writes identical canonical and viewport files, and writes `nfl_rotation_state.json` last.
