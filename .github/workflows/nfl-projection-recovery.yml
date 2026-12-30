@@ -1,0 +1,62 @@
+name: NFL Projection Recovery
+
+on:
+  workflow_dispatch:
+    inputs:
+      season:
+        description: NFL season to recover
+        required: true
+        type: string
+      target_week:
+        description: Already-active week to regenerate (1-18)
+        required: true
+        type: number
+
+permissions:
+  contents: write
+
+jobs:
+  recover-projections:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Regenerate the active projection
+        env:
+          NFL_SEASON: ${{ inputs.season }}
+          RECOVERY_SEASON: ${{ inputs.season }}
+          RECOVERY_WEEK: ${{ inputs.target_week }}
+          ESPN_API_KEY: ${{ secrets.ESPN_API_KEY }}
+          ESPN_BASE_URL: ${{ secrets.ESPN_BASE_URL }}
+          API_SPORTS_KEY: ${{ secrets.API_SPORTS_KEY }}
+          API_SPORTS_BASE_URL: ${{ secrets.API_SPORTS_BASE_URL }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          ODDS_BASE_URL: ${{ secrets.ODDS_BASE_URL }}
+          PG_PI_X: ${{ secrets.PG_PI_X }}
+          PG_PI7: ${{ secrets.PG_PI7 }}
+          PG_PPI5: ${{ secrets.PG_PPI5 }}
+          PG_PI2: ${{ secrets.PG_PI2 }}
+          PG_PI0: ${{ secrets.PG_PI0 }}
+          PG_MD: ${{ secrets.PG_MD }}
+        run: npm run recover:projections -- --season="$RECOVERY_SEASON" --week="$RECOVERY_WEEK"
+
+      - name: Commit recovered projection
+        uses: stefanzweifel/git-auto-commit-action@v7
+        with:
+          commit_message: 'Recover complete active NFL projections'
+          file_pattern: 'nfleTMP.htm nfle26-*.htm nfl_projection_recovery.json'

@@ -1,5 +1,7 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const {
     copyAtomic,
     enforceSequentialTarget,
@@ -15,7 +17,7 @@ const {
 
 const ROOT_DIR = process.cwd();
 const SEASON = process.env.NFL_SEASON || '2026';
-const HANDOFF_FILE = path.join(ROOT_DIR, 'nfl_data_handoff.json');
+const RECOVERY_FILE_NAME = 'nfl_projection_recovery.json';
 const ESPN_BASE_URL = process.env.ESPN_BASE_URL || 'https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard';
 const ODDS_BASE_URL = process.env.ODDS_BASE_URL || 'https://api.the-odds-api.com/v4';
 const ESPN_API_KEY = process.env.ESPN_API_KEY;
@@ -29,6 +31,11 @@ const configuredTimeout = Number(process.env.NFL_API_TIMEOUT_MS || 12000);
 const API_TIMEOUT_MS = Number.isFinite(configuredTimeout) && configuredTimeout > 0 ? configuredTimeout : 12000;
 const configuredRetries = Number(process.env.NFL_API_RETRIES || 1);
 const API_RETRIES = Number.isInteger(configuredRetries) && configuredRetries >= 0 ? Math.min(configuredRetries, 3) : 1;
+const NFL_TEAMS = new Set([
+    'ARI', 'ATL', 'BAL', 'BUF', 'CAR', 'CHI', 'CIN', 'CLE', 'DAL', 'DEN', 'DET',
+    'GB', 'HOU', 'IND', 'JAX', 'KC', 'LAC', 'LAR', 'LV', 'MIA', 'MIN', 'NE',
+    'NO', 'NYG', 'NYJ', 'PHI', 'PIT', 'SEA', 'SF', 'TB', 'TEN', 'WSH'
+]);
 async function main(mode = getMode()) {
     let successCount = 0;
     const runContext = { recordSuccess: () => { successCount += 1; } };
@@ -36,39 +43,58 @@ async function main(mode = getMode()) {
     if (mode === 'refresh') result = await refreshScores(runContext);
     else if (mode === 'restore-viewport') result = restoreViewport();
     else if (mode === 'recover-rotation') result = recoverRotation();
+    else if (mode === 'recover-projections') result = await recoverProjections(runContext);
     else if (mode === 'rotate') result = await rotate(runContext);
     else throw new Error(`Unsupported mode: ${mode}`);
 
-    if (successCount === 0 && (mode === 'rotate' || mode === 'refresh')) {
+    if (successCount === 0 && ['rotate', 'refresh', 'recover-projections'].includes(mode)) {
         throw new Error('Critical failure: every configured NFL data API failed to return valid data.');
     }
-    if (mode === 'rotate' || mode === 'refresh') {
+    if (mode === 'rotate' || mode === 'refresh' || mode === 'recover-projections') {
         console.log(`API diagnostics: ${successCount} successful data response(s)`);
         process.exitCode = 0;
     }
     return result;
 }
 
-async function rotate(runContext) {
-
-    const { state, issuePath } = loadAndValidateRotationState(ROOT_DIR, Number(SEASON));
-    const events = (await fetchEvents(SEASON, 2, runContext)).filter(event => {
-        return new Date(event.date) >= new Date(`${SEASON}-07-01T00:00:00Z`);
+async function rotate(runContext, options = {}) {
+    const rootDir = options.rootDir || ROOT_DIR;
+    const season = String(options.season || SEASON);
+    const fetchSchedule = options.fetchEvents || fetchEvents;
+    const override = options.targetWeek === undefined ? process.env.NFL_TARGET_WEEK : String(options.targetWeek);
+    const { state, issuePath } = loadAndValidateRotationState(rootDir, Number(season));
+    const fetchedEvents = await fetchSchedule(season, 2, runContext);
+    validateScheduleEventCollection(fetchedEvents, Number(season));
+    const events = fetchedEvents.filter(event => {
+        return new Date(event.date) >= new Date(`${season}-07-01T00:00:00Z`);
     });
     const completedEvents = events.filter(event => event.status?.type?.completed === true);
     const targetWeek = resolveTargetWeek({
         now: process.env.NFL_NOW_OVERRIDE || new Date(),
         events,
         activeWeek: state.active_week,
-        override: process.env.NFL_TARGET_WEEK,
+        override,
         leadDays: Number(process.env.NFL_WEEK_LEAD_DAYS || 3),
         graceHours: Number(process.env.NFL_WEEK_GRACE_HOURS || 12)
     });
     enforceSequentialTarget(state.active_week, targetWeek, process.env.NFL_ALLOW_NONSEQUENTIAL_RECOVERY === 'true');
-    const teamStats = calculateRollingStats(completedEvents);
-    let matchups = events
-        .filter(event => Number(event.week?.number) === targetWeek && event.status?.type?.state === 'pre')
+    let teamStats = calculateRollingStats(completedEvents);
+    const targetEvents = weekScheduleEvents(events, Number(season), targetWeek);
+    let matchups = targetEvents
+        .filter(event => targetWeek !== state.active_week || event.status?.type?.state === 'pre')
         .map(toMatchup);
+
+    if (targetWeek === 1 && targetWeek !== state.active_week) {
+        const [previousSeasonEvents, preseasonEvents] = await Promise.all([
+            fetchSchedule(Number(season) - 1, 2, runContext),
+            fetchSchedule(season, 1, runContext)
+        ]);
+        teamStats = buildWeekOneHistory(previousSeasonEvents, preseasonEvents, Number(season));
+        matchups = await mergeOdds(matchups, runContext);
+    }
+    if (targetWeek !== state.active_week) {
+        validateProjectionInputs(matchups, teamStats, targetWeek);
+    }
 
     const canonicalHtml = fs.readFileSync(issuePath, 'utf8');
     let scoreResults = scoreResultsFromEvents(completedEvents);
@@ -85,7 +111,7 @@ async function rotate(runContext) {
         console.log(`Diagnostics: missing after fallback pass (${missingAfterFallback.length}): ${missingAfterFallback.join(', ')}`);
     }
     if (targetWeek === state.active_week || !isCompleteCanonical(finalizedHtml)) {
-        writeViewportFromCanonical(canonicalHtml, completedEvents);
+        writeViewportFromCanonical(canonicalHtml, completedEvents, rootDir);
         throw new Error(`Active Week ${state.active_week} is not complete; no archive or next-week generation was performed.`);
     }
     writeAtomic(issuePath, finalizedHtml);
@@ -95,17 +121,11 @@ async function rotate(runContext) {
         generated_at: new Date().toISOString(),
         generated_by: 'finalize'
     };
-    writeJsonAtomic(path.join(ROOT_DIR, 'nfl_rotation_state.json'), finalizedState);
+    writeJsonAtomic(path.join(rootDir, 'nfl_rotation_state.json'), finalizedState);
 
     if (targetWeek === 1) {
-        const [previousSeasonEvents, preseasonEvents] = await Promise.all([
-            fetchEvents(Number(SEASON) - 1, 2, runContext),
-            fetchEvents(SEASON, 1, runContext)
-        ]);
-        const historicalGames = buildWeekOneHistory(previousSeasonEvents, preseasonEvents);
-        matchups = await mergeOdds(matchups, runContext);
         const handoff = {
-            season: Number(SEASON),
+            season: Number(season),
             active_week: state.active_week,
             target_week: targetWeek,
             target_week_source: process.env.NFL_TARGET_WEEK ? 'override' : 'date',
@@ -113,15 +133,15 @@ async function rotate(runContext) {
             mode: 'rotate',
             model: 'week1-five-game-variant',
             matchups,
-            team_stats: historicalGames
+            team_stats: teamStats
         };
-        writeJsonAtomic(HANDOFF_FILE, handoff);
-        console.log(`NFL Week 1 data ready: ${matchups.length} matchups, ${Object.keys(historicalGames).length} teams with five-game samples`);
+        writeJsonAtomic(path.join(rootDir, 'nfl_data_handoff.json'), handoff);
+        console.log(`NFL Week 1 data ready: ${matchups.length} matchups, ${Object.keys(teamStats).length} teams with five-game samples`);
         return;
     }
 
     const handoff = {
-        season: Number(SEASON),
+        season: Number(season),
         active_week: state.active_week,
         target_week: targetWeek,
         target_week_source: process.env.NFL_TARGET_WEEK ? 'override' : 'date',
@@ -136,8 +156,180 @@ async function rotate(runContext) {
         team_stats: teamStats
     };
 
-    writeJsonAtomic(HANDOFF_FILE, handoff);
+    writeJsonAtomic(path.join(rootDir, 'nfl_data_handoff.json'), handoff);
     console.log(`NFL data ready: week ${targetWeek}, ${matchups.length} matchups, ${Object.keys(teamStats).length} teams`);
+}
+
+function parseRecoveryArguments(argv = process.argv) {
+    const values = {};
+    for (const argument of argv) {
+        const match = /^--(season|week)=(.+)$/.exec(argument);
+        if (match) values[match[1]] = match[2];
+    }
+    if (!/^\d{4}$/.test(values.season || '')) {
+        throw new Error('Projection recovery requires an explicit --season=YYYY argument.');
+    }
+    if (!/^\d+$/.test(values.week || '') || Number(values.week) < 1 || Number(values.week) > 18) {
+        throw new Error('Projection recovery requires an explicit --week=NN argument from 1 through 18.');
+    }
+    return { season: Number(values.season), week: Number(values.week) };
+}
+
+async function recoverProjections(runContext, options = {}) {
+    const rootDir = options.rootDir || ROOT_DIR;
+    const { season, week } = options.season && options.week
+        ? { season: Number(options.season), week: Number(options.week) }
+        : parseRecoveryArguments(options.argv || process.argv.slice(2));
+    if (!Number.isInteger(season) || season < 1900 || season > 9999 || !Number.isInteger(week) || week < 1 || week > 18) {
+        throw new Error('Projection recovery requires a valid explicit season and target week from 1 through 18.');
+    }
+
+    const { state } = loadAndValidateRotationState(rootDir, season);
+    if (state.active_week !== week || state.active_issue !== `nfle26-${String(week).padStart(2, '0')}.htm`) {
+        throw new Error(`Projection recovery refused: requested ${season} Week ${week}, but rotation state is ${state.season} Week ${state.active_week} (${state.active_issue}).`);
+    }
+
+    const fetchSchedule = options.fetchEvents || fetchEvents;
+    const events = await fetchSchedule(season, 2, runContext);
+    validateScheduleEventCollection(events, season);
+    const weekEvents = weekScheduleEvents(events, season, week);
+    const matchups = weekEvents.map(toMatchup);
+    const completedEvents = events.filter(isCompleted);
+    let teamStats = calculateRollingStats(completedEvents);
+    if (week === 1) {
+        const [previousSeasonEvents, preseasonEvents] = await Promise.all([
+            fetchSchedule(season - 1, 2, runContext),
+            fetchSchedule(season, 1, runContext)
+        ]);
+        teamStats = buildWeekOneHistory(previousSeasonEvents, preseasonEvents, season);
+    }
+    const enrichedMatchups = await (options.mergeOdds || mergeOdds)(matchups, runContext);
+    validateProjectionInputs(enrichedMatchups, teamStats, week);
+
+    const handoff = { season, target_week: week, matchups: enrichedMatchups, team_stats: teamStats };
+    if (options.generate) {
+        await options.generate({ handoff, rootDir, season, week });
+        return;
+    }
+    const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'nfl-projection-recovery-'));
+    try {
+        const handoffPath = path.join(temporaryDirectory, 'handoff.json');
+        fs.writeFileSync(handoffPath, `${JSON.stringify(handoff)}\n`, 'utf8');
+        const python = process.env.PYTHON || 'python';
+        const generated = spawnSync(python, [
+            path.join(rootDir, 'nfl-projection.py'),
+            '--recovery',
+            `--season=${season}`,
+            `--week=${week}`,
+            `--handoff=${handoffPath}`
+        ], {
+            cwd: rootDir,
+            env: { ...process.env, NFL_SEASON: String(season) },
+            encoding: 'utf8'
+        });
+        if (generated.error) throw generated.error;
+        if (generated.stdout) process.stdout.write(generated.stdout);
+        if (generated.stderr) process.stderr.write(generated.stderr);
+        if (generated.status !== 0) {
+            throw new Error(`Projection recovery generator failed with exit code ${generated.status}.`);
+        }
+    } finally {
+        fs.rmSync(temporaryDirectory, { recursive: true, force: true });
+    }
+    console.log(`Recovered complete ${season} Week ${week} projection; rotation state and archives were not changed.`);
+}
+
+function weekScheduleEvents(events, season, week) {
+    if (!Array.isArray(events)) throw new Error(`Week ${week} schedule is invalid: provider response is not an event list.`);
+    const candidates = events.filter(event => Number(event.week?.number) === week);
+    for (const event of candidates) {
+        const eventSeason = Number(event.season?.year);
+        const seasonType = Number(event.season?.type);
+        if (Number.isFinite(eventSeason) && eventSeason !== season) {
+            throw new Error(`Week ${week} schedule contains an event from season ${eventSeason}, not ${season}.`);
+        }
+        if (Number.isFinite(seasonType) && seasonType !== 2) {
+            throw new Error(`Week ${week} schedule contains a non-regular-season event (season type ${seasonType}).`);
+        }
+    }
+    return candidates;
+}
+
+function validateScheduleEventCollection(events, season) {
+    if (!Array.isArray(events)) throw new Error('NFL schedule is invalid: provider response is not an event list.');
+    for (const [index, event] of events.entries()) {
+        if (!event || typeof event !== 'object') {
+            throw new Error(`NFL schedule is invalid: event ${index + 1} is malformed.`);
+        }
+        const week = Number(event.week?.number);
+        if (!Number.isInteger(week) || week < 1 || week > 18) {
+            throw new Error(`NFL schedule is invalid: event ${index + 1} has an invalid regular-season week.`);
+        }
+        if (!Number.isFinite(new Date(event.date).valueOf())) {
+            throw new Error(`NFL schedule is invalid: event ${index + 1} has an invalid date.`);
+        }
+        const eventSeason = Number(event.season?.year);
+        const seasonType = Number(event.season?.type);
+        if (Number.isFinite(eventSeason) && eventSeason !== season) {
+            throw new Error(`NFL schedule is invalid: event ${index + 1} belongs to season ${eventSeason}, not ${season}.`);
+        }
+        if (event.source === 'api-sports-schedule' && seasonType !== 2) {
+            throw new Error(`NFL schedule is invalid: API-Sports event ${index + 1} is not marked as regular-season.`);
+        }
+        if (Number.isFinite(seasonType) && seasonType !== 2) {
+            throw new Error(`NFL schedule is invalid: event ${index + 1} is not a regular-season game.`);
+        }
+    }
+}
+
+function validateProjectionInputs(matchups, teamStats, week) {
+    if (!Array.isArray(matchups) || matchups.length !== 16) {
+        throw new Error(`Week ${week} schedule is incomplete: expected 16 regular-season matchups, received ${Array.isArray(matchups) ? matchups.length : 0}.`);
+    }
+    const participatingTeams = new Set();
+    const seenMatchups = new Set();
+    const seenEventIds = new Set();
+    for (const [index, matchup] of matchups.entries()) {
+        const away = String(matchup?.away || '').toUpperCase();
+        const home = String(matchup?.home || '').toUpperCase();
+        const key = [away, home].sort().join('_');
+        if (!NFL_TEAMS.has(away) || !NFL_TEAMS.has(home) || away === home) {
+            throw new Error(`Week ${week} schedule game ${index + 1} has invalid teams: ${away || '?'} @ ${home || '?'}.`);
+        }
+        if (seenMatchups.has(key)) throw new Error(`Week ${week} schedule contains duplicate matchup ${away} @ ${home}.`);
+        if (participatingTeams.has(away) || participatingTeams.has(home)) {
+            throw new Error(`Week ${week} schedule has a team participating more than once: ${away} @ ${home}.`);
+        }
+        seenMatchups.add(key);
+        participatingTeams.add(away);
+        participatingTeams.add(home);
+        if (typeof matchup.event_id !== 'string' || !matchup.event_id.trim() || seenEventIds.has(matchup.event_id)) {
+            throw new Error(`Week ${week} schedule game ${index + 1} has a missing or duplicate event ID.`);
+        }
+        seenEventIds.add(matchup.event_id);
+        if (!Number.isFinite(new Date(matchup.date).valueOf())) {
+            throw new Error(`Week ${week} schedule game ${index + 1} has an invalid date.`);
+        }
+        if (typeof matchup.line !== 'string' || !matchup.line.trim()) {
+            throw new Error(`Week ${week} schedule game ${index + 1} is missing line data.`);
+        }
+        if (matchup.ou !== null && matchup.ou !== undefined
+            && (typeof matchup.ou !== 'number' || !Number.isFinite(matchup.ou) || matchup.ou < 0)) {
+            throw new Error(`Week ${week} schedule game ${index + 1} has invalid over/under data.`);
+        }
+    }
+    if (participatingTeams.size !== 32) {
+        throw new Error(`Week ${week} schedule is invalid: expected 32 distinct participating teams, found ${participatingTeams.size}.`);
+    }
+    for (const team of participatingTeams) {
+        const stats = teamStats?.[team];
+        if (!stats || !Number.isInteger(stats.gp) || stats.gp < 1
+            || !Number.isFinite(stats.pf_sum) || stats.pf_sum < 0
+            || !Number.isFinite(stats.pa_sum) || stats.pa_sum < 0
+            || !Number.isInteger(stats.wins) || stats.wins < 0 || stats.wins > stats.gp) {
+            throw new Error(`Week ${week} projection inputs are invalid: usable season statistics are missing for ${team}.`);
+        }
+    }
 }
 
 function getMode() {
@@ -193,8 +385,8 @@ function writeAtomic(filePath, content) {
     fs.renameSync(temporaryPath, filePath);
 }
 
-function writeViewportFromCanonical(canonicalHtml, events) {
-    writeAtomic(path.join(ROOT_DIR, 'nfleTMP.htm'), annotateHtml(canonicalHtml, scoreResultsFromEvents(events)));
+function writeViewportFromCanonical(canonicalHtml, events, rootDir = ROOT_DIR) {
+    writeAtomic(path.join(rootDir, 'nfleTMP.htm'), annotateHtml(canonicalHtml, scoreResultsFromEvents(events)));
 }
 
 function annotateHtml(html, results) {
@@ -426,7 +618,8 @@ function normalizeApiSportsEvent(game, season = Number(SEASON)) {
     const record = game.game || game;
     const awayTeam = record.teams?.away;
     const homeTeam = record.teams?.home;
-    const week = Number(String(record.week || record.stage || '').match(/\d+/)?.[0]);
+    const stageLabel = `${record.stage || ''} ${record.week || ''}`.trim();
+    const week = Number(stageLabel.match(/\d+/)?.[0]);
     const date = record.date?.date || record.date || record.game?.date;
     if (!awayTeam?.name || !homeTeam?.name || !Number.isInteger(week) || !date) return null;
     const eventDate = new Date(date);
@@ -438,7 +631,8 @@ function normalizeApiSportsEvent(game, season = Number(SEASON)) {
         id: String(record.id || record.game?.id || `${week}-${date}-${awayTeam.name}-${homeTeam.name}`),
         date: eventDate.toISOString(),
         week: { number: week },
-        season: { year: Number(record.season?.year || season) },
+        season: { year: Number(record.season?.year || season), ...(/regular season/i.test(stageLabel) ? { type: 2 } : {}) },
+        source: 'api-sports-schedule',
         status: { type: { completed, state: completed ? 'post' : 'pre' } },
         competitions: [{
             odds: [],
@@ -468,7 +662,7 @@ async function requestJson(url, options, label, runContext) {
     throw lastError;
 }
 
-function buildWeekOneHistory(previousSeasonEvents, preseasonEvents) {
+function buildWeekOneHistory(previousSeasonEvents, preseasonEvents, season = Number(SEASON)) {
     const completedPrevious = previousSeasonEvents
         .filter(isCompleted)
         .sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -477,8 +671,8 @@ function buildWeekOneHistory(previousSeasonEvents, preseasonEvents) {
         .sort((a, b) => new Date(a.date) - new Date(b.date));
     const histories = {};
 
-    for (const event of completedPreseason) addEventToHistory(histories, event);
-    for (const event of completedPrevious) addEventToHistory(histories, event, 2);
+    for (const event of completedPreseason) addEventToHistory(histories, event, 3, season);
+    for (const event of completedPrevious) addEventToHistory(histories, event, 2, season);
 
     return Object.fromEntries(Object.entries(histories).map(([team, games]) => {
         const selected = games.slice(-5);
@@ -500,12 +694,12 @@ function isCompleted(event) {
     return event.status?.type?.completed === true;
 }
 
-function addEventToHistory(histories, event, limitPerTeam = 3) {
+function addEventToHistory(histories, event, limitPerTeam = 3, season = Number(SEASON)) {
     const { home, away } = getTeams(event);
     const homeScore = Number(home.score);
     const awayScore = Number(away.score);
     if (!Number.isFinite(homeScore) || !Number.isFinite(awayScore)) return;
-    const source = Number(event.season?.year || 0) === Number(SEASON) ? 'current-preseason' : 'previous-regular-season';
+    const source = Number(event.season?.year || 0) === season ? 'current-preseason' : 'previous-regular-season';
     addHistoricalGame(histories, home.team.abbreviation, homeScore, awayScore, source, limitPerTeam);
     addHistoricalGame(histories, away.team.abbreviation, awayScore, homeScore, source, limitPerTeam);
 }
@@ -679,7 +873,13 @@ module.exports = {
     normalizeOddsApiScore,
     normalizeProviderScore,
     parseTargetOverride,
+    parseRecoveryArguments,
+    recoverProjections,
     requestJson,
     resolveTargetWeek,
-    scheduleWindows
+    scheduleWindows,
+    rotate,
+    validateProjectionInputs,
+    validateScheduleEventCollection,
+    weekScheduleEvents
 };

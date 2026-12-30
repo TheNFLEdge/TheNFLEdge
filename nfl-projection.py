@@ -1,5 +1,7 @@
+import argparse
 import json
 import hashlib
+from html import escape
 import math
 import os
 import re
@@ -11,6 +13,12 @@ ROOT = Path(__file__).resolve().parent
 HANDOFF_FILE = ROOT / "nfl_data_handoff.json"
 TEMPLATE_FILE = ROOT / "nfle26-template.htm"
 STATE_FILE = ROOT / "nfl_rotation_state.json"
+RECOVERY_FILE_NAME = "nfl_projection_recovery.json"
+NFL_TEAMS = {
+    "ARI", "ATL", "BAL", "BUF", "CAR", "CHI", "CIN", "CLE", "DAL", "DEN", "DET",
+    "GB", "HOU", "IND", "JAX", "KC", "LAC", "LAR", "LV", "MIA", "MIN", "NE",
+    "NO", "NYG", "NYJ", "PHI", "PIT", "SEA", "SF", "TB", "TEN", "WSH",
+}
 
 P_MULTIPLIERS = {
     "1.0": float(os.getenv("PG_PI0", "2.4")),
@@ -84,7 +92,7 @@ def project_matchup(away, home, stats):
 def render_card(index, matchup, stats):
     away = matchup["away"]
     home = matchup["home"]
-    line = matchup["line"]
+    line = escape(matchup["line"])
     total = f' O/U {matchup["ou"]}' if matchup.get("ou") is not None else ""
     if away not in stats or home not in stats or not stats[away]["gp"] or not stats[home]["gp"]:
         content = f'<p class="pending">Projection pending for {away} @ {home}; season data is not available yet.</p>'
@@ -209,21 +217,164 @@ def render_week(matchups, stats, week=None):
     return "\n".join(sections)
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--recovery", action="store_true")
+    parser.add_argument("--season", type=int)
+    parser.add_argument("--week", type=int)
+    parser.add_argument("--handoff")
+    args = parser.parse_args(argv)
+    if args.recovery:
+        if args.season is None or args.week is None or not args.handoff:
+            raise ValueError("Projection recovery requires explicit --season, --week, and --handoff inputs.")
+        recover_projection(args.season, args.week, Path(args.handoff))
+        return
+    if args.season is not None or args.week is not None or args.handoff:
+        raise ValueError("--season, --week, and --handoff are only valid with --recovery.")
     if not HANDOFF_FILE.exists() or not TEMPLATE_FILE.exists():
         raise FileNotFoundError("nfl_data_handoff.json and nfle26-template.htm are required")
     data = json.loads(HANDOFF_FILE.read_text(encoding="utf-8"))
-    template = TEMPLATE_FILE.read_text(encoding="utf-8")
     week = int(data["target_week"])
+    validate_projection_data(data, int(os.getenv("NFL_SEASON", "2026")), week)
     load_generation_state(week)
-    weekly_content = render_week(data["matchups"], data["team_stats"], week)
-    final_html = template.replace("{{WEEK}}", str(week)).replace("<!-- GAME-CARDS -->\n            <!--ADVERTISEMENT-->", weekly_content)
+    final_html = render_projection_page(data, TEMPLATE_FILE.read_text(encoding="utf-8"), week)
     canonical_path = ROOT / f"nfle26-{week:02d}.htm"
     viewport_path = ROOT / "nfleTMP.htm"
     write_atomic(canonical_path, final_html)
     write_atomic(viewport_path, final_html)
     write_manifest(week, canonical_path)
     print(f"NFL Week {week} projections written to nfleTMP.htm and nfle26-{week:02d}.htm")
+
+
+def render_projection_page(data, template, week):
+    weekly_content = render_week(data["matchups"], data["team_stats"], week)
+    final_html = template.replace("{{WEEK}}", str(week)).replace("<!-- GAME-CARDS -->\n            <!--ADVERTISEMENT-->", weekly_content)
+    if len(re.findall(r'<article\b[^>]*class="[^"]*\bgame-card\b', final_html)) != 16:
+        raise ValueError(f"Week {week} generator did not render exactly 16 game cards.")
+    return final_html
+
+
+def validate_projection_data(data, expected_season, expected_week):
+    if (not isinstance(data, dict) or type(data.get("season")) is not int
+            or type(data.get("target_week")) is not int
+            or data.get("season") != expected_season or data.get("target_week") != expected_week):
+        raise ValueError(f"Projection input season/week must match {expected_season} Week {expected_week}.")
+    matchups = data.get("matchups")
+    if not isinstance(matchups, list) or len(matchups) != 16:
+        count = len(matchups) if isinstance(matchups, list) else 0
+        raise ValueError(f"Week {expected_week} schedule is incomplete: expected 16 regular-season matchups, received {count}.")
+    participating_teams = set()
+    seen_matchups = set()
+    seen_event_ids = set()
+    for index, matchup in enumerate(matchups, start=1):
+        if not isinstance(matchup, dict):
+            raise ValueError(f"Week {expected_week} schedule game {index} is malformed.")
+        away = matchup.get("away")
+        home = matchup.get("home")
+        if not isinstance(away, str) or not isinstance(home, str) or away not in NFL_TEAMS or home not in NFL_TEAMS or away == home:
+            raise ValueError(f"Week {expected_week} schedule game {index} has invalid teams: {away!r} @ {home!r}.")
+        pair = frozenset((away, home))
+        if pair in seen_matchups:
+            raise ValueError(f"Week {expected_week} schedule contains duplicate matchup {away} @ {home}.")
+        if away in participating_teams or home in participating_teams:
+            raise ValueError(f"Week {expected_week} schedule has a team participating more than once: {away} @ {home}.")
+        seen_matchups.add(pair)
+        participating_teams.update((away, home))
+        event_id = matchup.get("event_id")
+        if not isinstance(event_id, str) or not event_id.strip() or event_id in seen_event_ids:
+            raise ValueError(f"Week {expected_week} schedule game {index} has a missing or duplicate event ID.")
+        seen_event_ids.add(event_id)
+        try:
+            game_date = datetime.fromisoformat(str(matchup.get("date", "")).replace("Z", "+00:00"))
+        except ValueError as error:
+            raise ValueError(f"Week {expected_week} schedule game {index} has an invalid date.") from error
+        if not isinstance(matchup.get("line"), str) or not matchup["line"].strip():
+            raise ValueError(f"Week {expected_week} schedule game {index} is missing line data.")
+        ou = matchup.get("ou")
+        if ou is not None and (not isinstance(ou, (int, float)) or isinstance(ou, bool) or not math.isfinite(ou) or ou < 0):
+            raise ValueError(f"Week {expected_week} schedule game {index} has invalid over/under data.")
+    if len(participating_teams) != 32:
+        raise ValueError(f"Week {expected_week} schedule is invalid: expected 32 distinct participating teams, found {len(participating_teams)}.")
+    team_stats = data.get("team_stats")
+    if not isinstance(team_stats, dict):
+        raise ValueError(f"Week {expected_week} projection inputs are missing team statistics.")
+    for team in participating_teams:
+        stats = team_stats.get(team)
+        if not isinstance(stats, dict):
+            raise ValueError(f"Week {expected_week} projection inputs are invalid: usable season statistics are missing for {team}.")
+        gp = stats.get("gp")
+        wins = stats.get("wins")
+        if (not isinstance(gp, int) or isinstance(gp, bool) or gp < 1
+                or not isinstance(wins, int) or isinstance(wins, bool) or wins < 0 or wins > gp
+                or not isinstance(stats.get("pf_sum"), (int, float)) or isinstance(stats.get("pf_sum"), bool) or not math.isfinite(stats["pf_sum"]) or stats["pf_sum"] < 0
+                or not isinstance(stats.get("pa_sum"), (int, float)) or isinstance(stats.get("pa_sum"), bool) or not math.isfinite(stats["pa_sum"]) or stats["pa_sum"] < 0):
+            raise ValueError(f"Week {expected_week} projection inputs are invalid: usable season statistics are missing for {team}.")
+
+
+def recover_projection(season, week, handoff_path):
+    if season < 1900 or season > 9999 or week < 1 or week > 18:
+        raise ValueError("Projection recovery requires a valid season and target week from 1 through 18.")
+    if season != int(os.getenv("NFL_SEASON", "2026")):
+        raise ValueError(f"Projection recovery season {season} does not match NFL_SEASON.")
+    state = load_recovery_state(season, week)
+    data = json.loads(handoff_path.read_text(encoding="utf-8"))
+    validate_projection_data(data, season, week)
+    final_html = render_projection_page(data, TEMPLATE_FILE.read_text(encoding="utf-8"), week)
+    canonical_path = ROOT / f"nfle26-{week:02d}.htm"
+    viewport_path = ROOT / "nfleTMP.htm"
+    write_atomic(canonical_path, final_html)
+    write_atomic(viewport_path, final_html)
+    recovery_record = {
+        "schema_version": 1,
+        "season": season,
+        "active_week": week,
+        "active_issue": canonical_path.name,
+        "source_state_sha256": state["active_issue_sha256"],
+        "recovered_issue_sha256": canonical_sha256(canonical_path),
+        "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "generated_by": "manual-projection-recovery",
+    }
+    write_json_atomic(ROOT / RECOVERY_FILE_NAME, recovery_record)
+    print(f"Recovered complete Week {week} projections without changing rotation state or archives.")
+
+
+def load_recovery_state(season, week):
+    state_path = ROOT / "nfl_rotation_state.json"
+    if not state_path.is_file():
+        raise RuntimeError("Projection recovery refused: nfl_rotation_state.json is missing.")
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    issue_name = f"nfle26-{week:02d}.htm"
+    if state.get("schema_version") != 1 or state.get("season") != season:
+        raise RuntimeError("Projection recovery refused: requested season does not match rotation state.")
+    if state.get("active_week") != week or state.get("active_issue") != issue_name:
+        raise RuntimeError(f"Projection recovery refused: requested Week {week} does not match active issue {state.get('active_issue')!r}.")
+    issue_path = ROOT / issue_name
+    heading = re.search(r"<h1>\s*Week\s+(\d+)\s+Picks\s*</h1>", issue_path.read_text(encoding="utf-8"), re.IGNORECASE) if issue_path.is_file() else None
+    if not heading or int(heading.group(1)) != week:
+        raise RuntimeError(f"Projection recovery refused: active canonical issue {issue_name} is missing or has a mismatched heading.")
+    actual_hash = canonical_sha256(issue_path)
+    if actual_hash != state.get("active_issue_sha256") and not recovery_checksum_matches(ROOT, state, actual_hash):
+        raise RuntimeError("Projection recovery refused: active issue checksum does not match rotation state or a prior verified recovery.")
+    return state
+
+
+def recovery_checksum_matches(root, state, actual_hash):
+    recovery_path = root / RECOVERY_FILE_NAME
+    if not recovery_path.is_file():
+        return False
+    try:
+        recovery = json.loads(recovery_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise RuntimeError(f"Projection recovery metadata is invalid JSON: {error}") from error
+    return (
+        recovery.get("schema_version") == 1
+        and recovery.get("generated_by") == "manual-projection-recovery"
+        and recovery.get("season") == state.get("season")
+        and recovery.get("active_week") == state.get("active_week")
+        and recovery.get("active_issue") == state.get("active_issue")
+        and recovery.get("source_state_sha256") == state.get("active_issue_sha256")
+        and recovery.get("recovered_issue_sha256") == actual_hash
+    )
 
 
 def load_generation_state(target_week):
@@ -247,7 +398,8 @@ def load_generation_state(target_week):
     archived_issue = ROOT / "archives" / "2026" / f"nfle26-{active_week:02d}F.htm"
     expected_hash = state.get("active_issue_sha256")
     source = active_issue if active_issue.exists() else archived_issue
-    if not source.exists() or canonical_sha256(source) != expected_hash:
+    source_hash = canonical_sha256(source) if source.exists() else None
+    if source_hash != expected_hash and (source != active_issue or not recovery_checksum_matches(ROOT, state, source_hash)):
         raise RuntimeError("Rotation state validation failed: the recorded active issue checksum cannot be verified.")
     return state
 

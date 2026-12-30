@@ -26,6 +26,44 @@ class NflProjectionTests(unittest.TestCase):
         self.addCleanup(self.multiplier_patch.stop)
         self.addCleanup(self.margin_patch.stop)
 
+    @staticmethod
+    def valid_projection_data(week=17):
+        teams = sorted(PROJECTION.NFL_TEAMS)
+        matchups = [
+            {
+                "event_id": f"{week}-{index // 2 + 1}",
+                "date": f"2026-12-{index // 2 + 1:02d}T17:00:00Z",
+                "away": teams[index],
+                "home": teams[index + 1],
+                "line": f"{teams[index]} -1",
+                "ou": 44.5,
+            }
+            for index in range(0, len(teams), 2)
+        ]
+        team_stats = {
+            team: {"pf_sum": 80, "pa_sum": 64, "wins": 2, "gp": 4}
+            for team in teams
+        }
+        return {"season": 2026, "target_week": week, "matchups": matchups, "team_stats": team_stats}
+
+    @staticmethod
+    def write_active_state(root, week=17):
+        issue_path = root / f"nfle26-{week:02d}.htm"
+        issue_path.write_text(f"<h1>Week {week} Picks</h1><article>partial source</article>\n", encoding="utf-8")
+        state = {
+            "schema_version": 1,
+            "season": 2026,
+            "active_week": week,
+            "active_issue": issue_path.name,
+            "active_issue_sha256": PROJECTION.canonical_sha256(issue_path),
+            "generated_at": "2026-12-28T00:00:00Z",
+            "generated_by": "rotation",
+            "viewport": "nfleTMP.htm",
+        }
+        state_path = root / "nfl_rotation_state.json"
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        return issue_path, state_path
+
     def test_projection_adds_ppqf_and_ppqa_before_multiplier(self):
         stats = {
             "NE": {"pf_sum": 80, "pa_sum": 60, "wins": 4, "gp": 4},
@@ -157,31 +195,28 @@ class NflProjectionTests(unittest.TestCase):
         self.assertIn("Catch the latest", overlay.get_text(" ", strip=True))
 
     def test_weekly_template_generates_navigable_viewport_and_canonical_issue(self):
-        stats = {
-            "NE": {"pf_sum": 33, "pa_sum": 32, "wins": 2, "gp": 4},
-            "SEA": {"pf_sum": 32, "pa_sum": 32, "wins": 2, "gp": 4},
-        }
-        matchups = [{"away": "NE", "home": "SEA", "line": "NE -1", "ou": 42}]
+        data = self.valid_projection_data(week=3)
+        stats = data["team_stats"]
+        matchups = data["matchups"]
         template = PROJECTION.TEMPLATE_FILE.read_text(encoding="utf-8")
         self.assertIn("<!-- GAME-CARDS -->\n            <!--ADVERTISEMENT-->", template)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             handoff = root / "handoff.json"
-            handoff.write_text(json.dumps({
-                "target_week": 3, "matchups": matchups, "team_stats": stats,
-            }), encoding="utf-8")
+            handoff.write_text(json.dumps(data), encoding="utf-8")
             with patch.object(PROJECTION, "ROOT", root), \
                  patch.object(PROJECTION, "HANDOFF_FILE", handoff), \
                  patch.object(PROJECTION, "load_generation_state") as validate, \
                  patch.object(PROJECTION, "write_manifest") as manifest:
-                PROJECTION.main()
+                PROJECTION.main([])
 
             canonical = root / "nfle26-03.htm"
             html = canonical.read_text(encoding="utf-8")
             self.assertEqual(html, (root / "nfleTMP.htm").read_text(encoding="utf-8"))
             self.assertIn("<h1>Week 3 Picks</h1>", html)
             self.assertIn(PROJECTION.render_week(matchups, stats), html)
-            self.assertIn("<!--FINAL-SCORE-NE-SEA-->", html)
+            first_matchup = matchups[0]
+            self.assertIn(f'<!--FINAL-SCORE-{first_matchup["away"]}-{first_matchup["home"]}-->', html)
             self.assertIn('href="https://thenfledge.github.io/TheNFLEdge/"', html)
             self.assertIn('href="https://thenfledge.github.io/TheNFLEdge/archives/index.html"', html)
             self.assertIn('src="https://thenfledge.github.io/TheNFLEdge/images/NFLBAN26.jpg"', html)
@@ -190,6 +225,72 @@ class NflProjectionTests(unittest.TestCase):
             self.assertNotIn("<!-- GAME-CARDS -->", html)
             validate.assert_called_once_with(3)
             manifest.assert_called_once_with(3, canonical)
+
+    def test_manual_recovery_generates_complete_week_without_changing_rotation_or_archives(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            issue_path, state_path = self.write_active_state(root)
+            viewport = root / "nfleTMP.htm"
+            viewport.write_text("old viewport\n", encoding="utf-8")
+            archive_dir = root / "archives" / "2026"
+            archive_dir.mkdir(parents=True)
+            archived_issue = archive_dir / "nfle26-16F.htm"
+            archive_index = archive_dir / "26_NFLEArch.htm"
+            archived_issue.write_text("archived issue\n", encoding="utf-8")
+            archive_index.write_text("archive index\n", encoding="utf-8")
+            handoff = root / "recovery-handoff.json"
+            handoff.write_text(json.dumps(self.valid_projection_data()), encoding="utf-8")
+            state_before = state_path.read_bytes()
+            archives_before = {path.name: path.read_bytes() for path in archive_dir.iterdir()}
+
+            with patch.object(PROJECTION, "ROOT", root), patch.dict(PROJECTION.os.environ, {"NFL_SEASON": "2026"}):
+                PROJECTION.recover_projection(2026, 17, handoff)
+                html = issue_path.read_text(encoding="utf-8")
+                cards = BeautifulSoup(html, "html.parser").select("article.game-card")
+
+                self.assertEqual(len(cards), 16)
+                self.assertEqual(html, viewport.read_text(encoding="utf-8"))
+                self.assertEqual(state_before, state_path.read_bytes())
+                self.assertEqual(
+                    archives_before,
+                    {path.name: path.read_bytes() for path in archive_dir.iterdir()},
+                )
+                self.assertTrue((root / PROJECTION.RECOVERY_FILE_NAME).is_file())
+                self.assertEqual(PROJECTION.load_recovery_state(2026, 17)["active_week"], 17)
+
+    def test_manual_recovery_rejects_partial_duplicate_and_invalid_schedules_without_writes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            issue_path, state_path = self.write_active_state(root)
+            viewport = root / "nfleTMP.htm"
+            viewport.write_text("old viewport\n", encoding="utf-8")
+            archive_dir = root / "archives" / "2026"
+            archive_dir.mkdir(parents=True)
+            archive_path = archive_dir / "nfle26-16F.htm"
+            archive_path.write_text("archive unchanged\n", encoding="utf-8")
+            handoff = root / "recovery-handoff.json"
+            originals = {
+                issue_path: issue_path.read_bytes(),
+                viewport: viewport.read_bytes(),
+                state_path: state_path.read_bytes(),
+                archive_path: archive_path.read_bytes(),
+            }
+            cases = (
+                ("partial", lambda data: data["matchups"].pop(), "expected 16"),
+                ("duplicate", lambda data: data["matchups"].__setitem__(15, {**data["matchups"][0], "event_id": "duplicate-id"}), "duplicate matchup"),
+                ("invalid", lambda data: data["matchups"][0].update({"home": "XXX"}), "invalid teams"),
+            )
+
+            with patch.object(PROJECTION, "ROOT", root), patch.dict(PROJECTION.os.environ, {"NFL_SEASON": "2026"}):
+                for label, mutate, error in cases:
+                    with self.subTest(schedule=label):
+                        data = self.valid_projection_data()
+                        mutate(data)
+                        handoff.write_text(json.dumps(data), encoding="utf-8")
+                        with self.assertRaisesRegex(ValueError, error):
+                            PROJECTION.recover_projection(2026, 17, handoff)
+                        self.assertEqual(originals, {path: path.read_bytes() for path in originals})
+                        self.assertFalse((root / PROJECTION.RECOVERY_FILE_NAME).exists())
 
 
 if __name__ == "__main__":

@@ -34,6 +34,7 @@ Normal rotation is strictly sequential:
 4. `npm run generate:projections` validates that the handoff is exactly the next week, writes identical canonical and viewport files, and writes `nfl_rotation_state.json` last.
 
 An anomalous ESPN completed event cannot advance the pointer. Normal rotation rejects a target more than one week beyond the validated active week.
+Before it finalizes or archives the active issue, rotation also requires a complete 16-game next-week schedule with 32 distinct NFL teams and usable projection statistics. The archive step is skipped if fetching or validation fails.
 
 ## Modes and commands
 
@@ -42,6 +43,7 @@ npm run fetch:nfl                         Scheduled rotate mode
 npm run refresh:scores                   Update nfleTMP.htm only
 npm run restore:viewport                 Copy validated canonical issue to viewport
 NFL_CONFIRM_ROTATION_RECOVERY=yes npm run recover:rotation -- --week=2
+npm run recover:projections -- --season=2026 --week=17
 npm run archive:nfl                      Archive the validated canonical issue
 npm run generate:projections             Generate the next sequential issue
 npm run rotate:nfl                       Run rotate, archive, and generation in order
@@ -89,6 +91,14 @@ npm run restore:viewport
 ```
 
 Do not recover from `nfleTMP.htm`, the highest numbered file, or a stale handoff. Do not leave `NFL_TARGET_WEEK` configured in scheduled automation.
+
+### Recovering a missing-games projection
+
+Use the **NFL Projection Recovery** GitHub Actions workflow only when rotation and archiving already succeeded, the rotation manifest points to the affected week, and that active canonical issue exists but is incomplete. This workflow is manual-only: provide the exact season and active target week. It fetches a fresh regular-season schedule and the projection statistics, validates all 16 distinct matchups, all 32 teams, event dates/IDs, and required team statistics, then regenerates the active numbered issue and `nfleTMP.htm`.
+
+Prerequisites are a valid matching `nfl_rotation_state.json` and active canonical issue, Python dependencies from `requirements.txt`, and an available regular-season schedule plus completed-game statistics for every team (ESPN, or the configured API-Sports schedule fallback if ESPN is unavailable). Odds enrichment is optional. The workflow does not run the archive or rotation steps and does not change the manifest or archived files. A small `nfl_projection_recovery.json` checksum record lets normal validation recognize the corrected canonical page while preserving the original manifest; it is bound to that active issue and is ignored once rotation advances.
+
+If the workflow rejects a partial or invalid schedule, it has not replaced the canonical page, viewport, manifest, or archive. Treat the error as a data-provider/schedule completeness problem: verify the requested season/week and provider schedule, then retry the same manual workflow only after a complete schedule is available. Do not rerun the weekly archive/rotation workflow to repair a missing-games page.
 
 ## Tests
 

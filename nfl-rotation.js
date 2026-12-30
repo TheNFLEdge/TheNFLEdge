@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 const STATE_FILE_NAME = 'nfl_rotation_state.json';
+const RECOVERY_FILE_NAME = 'nfl_projection_recovery.json';
 const ISSUE_PATTERN = /^nfle26-([0-9]{2})\.htm$/;
 
 function sha256File(filePath) {
@@ -18,6 +19,24 @@ function parseWeekHeading(html, fileName) {
 
 function expectedIssue(week) {
     return `nfle26-${String(week).padStart(2, '0')}.htm`;
+}
+
+function recoveryChecksumMatches(rootDir, state, actualHash) {
+    const recoveryPath = path.join(rootDir, RECOVERY_FILE_NAME);
+    if (!fs.existsSync(recoveryPath)) return false;
+    let recovery;
+    try {
+        recovery = JSON.parse(fs.readFileSync(recoveryPath, 'utf8'));
+    } catch (error) {
+        throw new Error(`Rotation state validation failed: ${RECOVERY_FILE_NAME} is not valid JSON (${error.message}).`);
+    }
+    return recovery.schema_version === 1
+        && recovery.generated_by === 'manual-projection-recovery'
+        && recovery.season === state.season
+        && recovery.active_week === state.active_week
+        && recovery.active_issue === state.active_issue
+        && recovery.source_state_sha256 === state.active_issue_sha256
+        && recovery.recovered_issue_sha256 === actualHash;
 }
 
 function loadAndValidateRotationState(rootDir, season = Number(process.env.NFL_SEASON || 2026)) {
@@ -46,7 +65,7 @@ function loadAndValidateRotationState(rootDir, season = Number(process.env.NFL_S
         throw new Error(`Rotation state validation failed: ${state.active_issue} heading does not match active_week ${state.active_week}.`);
     }
     const actualHash = sha256File(issuePath);
-    if (actualHash !== state.active_issue_sha256) {
+    if (actualHash !== state.active_issue_sha256 && !recoveryChecksumMatches(rootDir, state, actualHash)) {
         throw new Error(`Rotation state validation failed: ${state.active_issue} SHA-256 does not match the recorded checksum. Restore the canonical issue or run the documented explicit recovery command.`);
     }
     return { state, issuePath, statePath };

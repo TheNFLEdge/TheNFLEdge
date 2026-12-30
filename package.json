@@ -8,6 +8,7 @@
     "refresh:scores": "node nfl-fetch.js --mode=refresh",
     "restore:viewport": "node nfl-fetch.js --mode=restore-viewport",
     "recover:rotation": "node nfl-fetch.js --mode=recover-rotation",
+    "recover:projections": "node nfl-fetch.js --mode=recover-projections",
     "generate:projections": "python nfl-projection.py",
     "archive:nfl": "python nfl-archiver.py",
     "rotate:nfl": "npm run fetch:nfl && npm run archive:nfl && npm run generate:projections",
