@@ -63,15 +63,19 @@ async function rotate(runContext, options = {}) {
     const fetchSchedule = options.fetchEvents || fetchEvents;
     const override = options.targetWeek === undefined ? process.env.NFL_TARGET_WEEK : String(options.targetWeek);
     const { state, issuePath } = loadAndValidateRotationState(rootDir, Number(season));
-    const fetchedEvents = await fetchSchedule(season, 2, runContext);
+    const fetchedEvents = filterEventsForSeason(await fetchSchedule(season, 2, runContext), Number(season));
     validateScheduleEventCollection(fetchedEvents, Number(season));
     const events = fetchedEvents.filter(event => {
         return new Date(event.date) >= new Date(`${season}-07-01T00:00:00Z`);
     });
     const completedEvents = events.filter(event => event.status?.type?.completed === true);
+    const [activeWeekEvents, nextWeekEvents] = await Promise.all([
+        fetchWeekSchedule(fetchSchedule, Number(season), state.active_week, runContext),
+        fetchWeekSchedule(fetchSchedule, Number(season), state.active_week + 1, runContext)
+    ]);
     const targetWeek = resolveTargetWeek({
         now: process.env.NFL_NOW_OVERRIDE || new Date(),
-        events,
+        events: [...events, ...activeWeekEvents, ...nextWeekEvents],
         activeWeek: state.active_week,
         override,
         leadDays: Number(process.env.NFL_WEEK_LEAD_DAYS || 3),
@@ -79,7 +83,7 @@ async function rotate(runContext, options = {}) {
     });
     enforceSequentialTarget(state.active_week, targetWeek, process.env.NFL_ALLOW_NONSEQUENTIAL_RECOVERY === 'true');
     let teamStats = calculateRollingStats(completedEvents);
-    const targetEvents = weekScheduleEvents(events, Number(season), targetWeek);
+    const targetEvents = targetWeek === state.active_week ? activeWeekEvents : nextWeekEvents;
     let matchups = targetEvents
         .filter(event => targetWeek !== state.active_week || event.status?.type?.state === 'pre')
         .map(toMatchup);
@@ -89,7 +93,11 @@ async function rotate(runContext, options = {}) {
             fetchSchedule(Number(season) - 1, 2, runContext),
             fetchSchedule(season, 1, runContext)
         ]);
-        teamStats = buildWeekOneHistory(previousSeasonEvents, preseasonEvents, Number(season));
+        teamStats = buildWeekOneHistory(
+            filterEventsForSeason(previousSeasonEvents, Number(season) - 1),
+            filterEventsForSeason(preseasonEvents, Number(season), 1),
+            Number(season)
+        );
         matchups = await mergeOdds(matchups, runContext);
     }
     if (targetWeek !== state.active_week) {
@@ -190,9 +198,9 @@ async function recoverProjections(runContext, options = {}) {
     }
 
     const fetchSchedule = options.fetchEvents || fetchEvents;
-    const events = await fetchSchedule(season, 2, runContext);
+    const events = filterEventsForSeason(await fetchSchedule(season, 2, runContext), season);
     validateScheduleEventCollection(events, season);
-    const weekEvents = weekScheduleEvents(events, season, week);
+    const weekEvents = await fetchWeekSchedule(fetchSchedule, season, week, runContext);
     const matchups = weekEvents.map(toMatchup);
     const completedEvents = events.filter(isCompleted);
     let teamStats = calculateRollingStats(completedEvents);
@@ -201,7 +209,11 @@ async function recoverProjections(runContext, options = {}) {
             fetchSchedule(season - 1, 2, runContext),
             fetchSchedule(season, 1, runContext)
         ]);
-        teamStats = buildWeekOneHistory(previousSeasonEvents, preseasonEvents, season);
+        teamStats = buildWeekOneHistory(
+            filterEventsForSeason(previousSeasonEvents, season - 1),
+            filterEventsForSeason(preseasonEvents, season, 1),
+            season
+        );
     }
     const enrichedMatchups = await (options.mergeOdds || mergeOdds)(matchups, runContext);
     validateProjectionInputs(enrichedMatchups, teamStats, week);
@@ -253,6 +265,27 @@ function weekScheduleEvents(events, season, week) {
         }
     }
     return candidates;
+}
+
+async function fetchWeekSchedule(fetchSchedule, season, week, runContext) {
+    const events = filterEventsForSeason(await fetchSchedule(season, 2, runContext, week), season);
+    validateScheduleEventCollection(events, season);
+    return weekScheduleEvents(events, season, week);
+}
+
+function filterEventsForSeason(events, season, seasonType = 2) {
+    if (!Array.isArray(events)) return events;
+    const filtered = events.filter(event => {
+        const eventSeason = Number(event?.season?.year);
+        const eventSeasonType = Number(event?.season?.type);
+        return (!Number.isFinite(eventSeason) || eventSeason === Number(season))
+            && (!Number.isFinite(eventSeasonType) || eventSeasonType === Number(seasonType));
+    });
+    const ignoredCount = events.length - filtered.length;
+    if (ignoredCount > 0) {
+        console.warn(`Ignoring ${ignoredCount} schedule event(s) outside NFL season ${season}, season type ${seasonType}.`);
+    }
+    return filtered;
 }
 
 function validateScheduleEventCollection(events, season) {
@@ -346,7 +379,7 @@ async function refreshScores(runContext) {
         throw new Error('Refresh failed: nfleTMP.htm is malformed or contains no game cards. Run npm run restore:viewport.');
     }
     const events = await fetchEvents(SEASON, 2, runContext);
-    let scoreResults = scoreResultsFromEvents(events.filter(isCompleted));
+    let scoreResults = scoreResultsFromEvents(filterEventsForSeason(events, SEASON).filter(isCompleted));
     let updated = annotateHtml(original, scoreResults);
     if (!isCompleteCanonical(updated)) {
         const fallbackResults = await fetchFallbackScores(updated, runContext);
@@ -578,10 +611,11 @@ function isCompleteCanonical(html) {
     });
 }
 
-async function fetchEvents(season, seasonType, runContext) {
+async function fetchEvents(season, seasonType, runContext, week) {
     const url = new URL(ESPN_BASE_URL);
     url.searchParams.set('dates', season);
     url.searchParams.set('seasontype', seasonType);
+    if (week !== undefined) url.searchParams.set('week', String(week));
     url.searchParams.set('limit', '1000');
     if (ESPN_API_KEY) url.searchParams.set('apikey', ESPN_API_KEY);
     try {
@@ -875,6 +909,7 @@ module.exports = {
     parseTargetOverride,
     parseRecoveryArguments,
     recoverProjections,
+    fetchEvents,
     requestJson,
     resolveTargetWeek,
     scheduleWindows,
