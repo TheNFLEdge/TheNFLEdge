@@ -31,6 +31,8 @@ MARGIN_ADJUSTMENT = float(os.getenv("PG_MD", "2.0"))
 THANKSGIVING_AD_WEEKS = {11, 12}
 PUMPKIN_PIE_RELEASE_URL = "https://distrokid.com/hyperfollow/greggyfeeshandthephlops/pumpkin-pie-feat-g-pan?ref=release"
 THANKSGIVING_RELEASE_URL = "https://distrokid.com/hyperfollow/greggyfeeshandthephlops/the-thanksgiving?ref=release"
+NBA_EDGE_URL = "https://thenfledge.github.io/TheNBAEdge/index.html"
+NBA_EDGE_BASKETBALL_URL = "https://thenfledge.github.io/TheNBAEdge/images/legacy-basketball.svg"
 
 
 def confidence_bucket(wins, games):
@@ -122,15 +124,16 @@ def render_advertisement():
 
 
 def render_nbaedge_advertisement():
-    return """<!--NBAEDGEADVERTISEMENT-->
-<section class="ad-box" data-ad-asset="nba-edge" aria-label="The NBA Edge advertisement" style="padding:0; overflow:hidden; background:#080808; border-color:#333;">
-    <a href="https://thenfledge.github.io/TheNBAEdge/index.html" target="_blank" rel="noopener noreferrer" style="position:relative; display:flex; align-items:center; justify-content:center; min-height:250px; color:#fff; text-align:center; text-decoration:none; font-family:Arial, sans-serif;">
-        <img src="https://thenfledge.github.io/TheNFLEdge/images/nbaedge-banner.jpg" alt="" loading="lazy" style="position:absolute; inset:0; width:100%; height:100%; max-width:none; object-fit:cover; object-position:center; opacity:.45;">
-        <div style="position:relative; width:100%; padding:24px 20px; background:linear-gradient(90deg, rgba(0,0,0,.76), rgba(0,0,0,.48), rgba(0,0,0,.76));">
-            <h2 style="color:#7bc8ff;">Can't get enough winners?</h2>
-            <p><strong style="color:#fff;">Get the edge every night.</strong> The NBA Edge is back with Greggy the Greek's NBA Edge 2.0&mdash;a computer-generated projection engine serving up score projections for every NBA game, every night.</p>
-            <span style="display:inline-block; padding:12px 20px; border-radius:5px; background:#187bc7; color:#fff; font-weight:700;">Explore The NBA Edge &rarr;</span>
-        </div>
+    return f"""<!--NBAEDGEADVERTISEMENT-->
+<section class="ad-box nba-edge-ad" data-ad-asset="nba-edge" aria-label="The NBA Edge advertisement">
+    <a class="nba-edge-ad__link" href="{NBA_EDGE_URL}" target="_blank" rel="noopener noreferrer">
+        <span class="nba-edge-ad__art"><img class="nba-edge-ad__ball" src="{NBA_EDGE_BASKETBALL_URL}" alt="" loading="lazy"></span>
+        <span class="nba-edge-ad__copy">
+            <span class="nba-edge-ad__kicker">The NBA Edge</span>
+            <strong class="nba-edge-ad__headline">Get the edge every day.</strong>
+            <span class="nba-edge-ad__description">As the NFL season winds down, get daily NBA game projections from Greggy the Greek's PanaGeoTech formula.</span>
+            <span class="nba-edge-ad__cta">Explore The NBA Edge &rarr;</span>
+        </span>
     </a>
 </section>"""
 

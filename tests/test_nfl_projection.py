@@ -142,7 +142,8 @@ class NflProjectionTests(unittest.TestCase):
                 self.assertEqual(len(sections), 4)
                 nba, chw, liberty, feesh = sections
                 self.assertEqual(nba["data-ad-asset"], "nba-edge")
-                self.assertEqual(nba.find("a")["href"], "https://thenfledge.github.io/TheNBAEdge/index.html")
+                self.assertEqual(nba.find("a")["href"], PROJECTION.NBA_EDGE_URL)
+                self.assertEqual(nba.find("img")["src"], PROJECTION.NBA_EDGE_BASKETBALL_URL)
                 self.assertIn("PRO Properties Group", chw.get_text())
                 self.assertIn("Liberty Mutual", liberty.get_text())
                 self.assertLess(html.index('data-game="A3-B3"'), html.index("<!--NBAEDGEADVERTISEMENT-->"))
@@ -163,7 +164,7 @@ class NflProjectionTests(unittest.TestCase):
                     self.assertNotIn(PROJECTION.THANKSGIVING_RELEASE_URL, html)
                 for page in ("nfleTMP.htm", "archives/2026/nfle26-10F.htm"):
                     self.assertEqual(urljoin(urljoin(site, page), nba.find("img")["src"]),
-                                     urljoin(site, "images/nbaedge-banner.jpg"))
+                                     PROJECTION.NBA_EDGE_BASKETBALL_URL)
                     self.assertEqual(urljoin(urljoin(site, page), image["src"]), image["src"])
         for asset in ("nbaedge-banner.jpg", "gfeesh-thanksgiving-ad.jpg", "gfeesh-promo-ad.jpg"):
             self.assertTrue((PROJECTION.ROOT / "images" / asset).is_file())
@@ -171,8 +172,8 @@ class NflProjectionTests(unittest.TestCase):
     def test_banner_ads_have_readable_overlay_and_caption_structure(self):
         nba = BeautifulSoup(PROJECTION.render_nbaedge_advertisement(), "html.parser")
         nba_link = nba.find("a")
-        self.assertIn("position:relative", nba_link["style"])
-        self.assertIn("object-fit:cover", nba_link.find("img")["style"])
+        self.assertIn("nba-edge-ad__ball", nba_link.find("img")["class"])
+        self.assertIn("Get the edge every day.", nba_link.get_text())
         self.assertIn("Explore The NBA Edge", nba_link.get_text())
 
         feesh = BeautifulSoup(PROJECTION.render_thanksgiving_feeshvertisement(), "html.parser")
@@ -193,6 +194,29 @@ class NflProjectionTests(unittest.TestCase):
         self.assertIn("left:0", overlay["style"])
         self.assertIn("right:0", overlay["style"])
         self.assertIn("Catch the latest", overlay.get_text(" ", strip=True))
+
+    def test_homepage_places_nba_edge_banner_between_resources_and_approach(self):
+        html = (PROJECTION.ROOT / "index.html").read_text(encoding="utf-8")
+        soup = BeautifulSoup(html, "html.parser")
+        resources = soup.find(id="resources-heading").find_parent("section")
+        promo = soup.select_one("section.nba-edge-promo")
+        approach = soup.find(id="approach-heading").find_parent("section")
+
+        self.assertIs(resources.find_next_sibling("section"), promo)
+        self.assertIs(promo.find_next_sibling("section"), approach)
+        self.assertEqual(promo.find("a")["href"], PROJECTION.NBA_EDGE_URL)
+        self.assertEqual(promo.find("img")["src"], PROJECTION.NBA_EDGE_BASKETBALL_URL)
+        self.assertIn("nba-edge-bounce", html)
+
+    def test_archive_vault_includes_nba_edge_banner_after_archive_table(self):
+        html = (PROJECTION.ROOT / "archives" / "index.html").read_text(encoding="utf-8")
+        soup = BeautifulSoup(html, "html.parser")
+        summary = soup.select_one(".summary")
+        promo = soup.select_one("section.nba-edge-promo")
+
+        self.assertIs(summary.find_next_sibling("section"), promo)
+        self.assertEqual(promo.find("a")["href"], PROJECTION.NBA_EDGE_URL)
+        self.assertEqual(promo.find("img")["src"], PROJECTION.NBA_EDGE_BASKETBALL_URL)
 
     def test_weekly_template_generates_navigable_viewport_and_canonical_issue(self):
         data = self.valid_projection_data(week=3)

@@ -145,6 +145,18 @@
             text-transform: uppercase;
         }
 
+        .nba-edge-promo { margin-top: 30px; }
+        .nba-edge-promo a { display: flex; align-items: center; gap: clamp(20px, 4vw, 42px); padding: clamp(22px, 5vw, 42px); color: #fff; background: #292d32; border: 1px solid #494e54; border-radius: 12px; font-family: Arial, sans-serif; text-align: left; text-decoration: none; }
+        .nba-edge-ad__art { flex: 0 0 clamp(72px, 10vw, 112px); }
+        .nba-edge-ad__ball { display: block; width: 100%; height: auto; filter: drop-shadow(0 8px 8px rgba(0,0,0,.35)); animation: nba-edge-bounce 1.25s ease-in-out infinite; }
+        .nba-edge-ad__copy { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+        .nba-edge-ad__kicker { color: #8bcdf8; font-size: 12px; font-weight: 800; letter-spacing: 1.8px; text-transform: uppercase; }
+        .nba-edge-ad__headline { color: #fff; font-size: clamp(24px, 4vw, 36px); line-height: 1.1; }
+        .nba-edge-ad__description { color: #e1e4e7; font-size: 16px; line-height: 1.5; }
+        .nba-edge-ad__cta { display: inline-block; margin-top: 6px; padding: 10px 16px; border-radius: 5px; color: #fff; background: #187bc7; font-size: 14px; font-weight: 700; }
+        .nba-edge-promo a:hover .nba-edge-ad__cta { background: #1167a8; }
+        @keyframes nba-edge-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+
         @media (max-width: 640px) {
             .page {
                 padding: 24px 14px 52px;
@@ -153,7 +165,14 @@
             .card {
                 padding: clamp(18px, 4vw, 54px);
             }
+
+            .nba-edge-promo a { gap: 16px; padding: 18px; }
+            .nba-edge-ad__art { flex-basis: 64px; }
+            .nba-edge-ad__headline { font-size: 24px; }
+            .nba-edge-ad__description { font-size: 14px; }
         }
+
+        @media (prefers-reduced-motion: reduce) { .nba-edge-ad__ball { animation: none; } }
     </style>
 </head>
 <body>
@@ -205,6 +224,18 @@
             </div>
 
             <div class="note">Records are taken from the available season summaries. Older archive links are retained for future recovery; unavailable ATS totals are marked explicitly.</div>
+
+            <section class="nba-edge-promo" aria-label="The NBA Edge promotion">
+                <a href="https://thenfledge.github.io/TheNBAEdge/index.html" target="_blank" rel="noopener noreferrer">
+                    <span class="nba-edge-ad__art"><img class="nba-edge-ad__ball" src="https://thenfledge.github.io/TheNBAEdge/images/legacy-basketball.svg" alt="" loading="lazy"></span>
+                    <span class="nba-edge-ad__copy">
+                        <span class="nba-edge-ad__kicker">The NBA Edge</span>
+                        <strong class="nba-edge-ad__headline">Get the edge every day.</strong>
+                        <span class="nba-edge-ad__description">As the NFL season winds down, get daily NBA game projections from Greggy the Greek's PanaGeoTech formula.</span>
+                        <span class="nba-edge-ad__cta">Explore The NBA Edge &rarr;</span>
+                    </span>
+                </a>
+            </section>
         </div>
     </div>
 </body>
