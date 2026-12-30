@@ -14,9 +14,54 @@ const {
     normalizeOddsApiScore,
     normalizeProviderScore,
     parseTargetOverride,
+    recoverProjections,
     resolveTargetWeek,
-    requestJson
+    requestJson,
+    rotate,
+    validateProjectionInputs,
+    validateScheduleEventCollection
 } = require('../nfl-fetch');
+
+const TEAM_CODES = [
+    'ARI', 'ATL', 'BAL', 'BUF', 'CAR', 'CHI', 'CIN', 'CLE', 'DAL', 'DEN', 'DET',
+    'GB', 'HOU', 'IND', 'JAX', 'KC', 'LAC', 'LAR', 'LV', 'MIA', 'MIN', 'NE',
+    'NO', 'NYG', 'NYJ', 'PHI', 'PIT', 'SEA', 'SF', 'TB', 'TEN', 'WSH'
+];
+
+function scheduleMatchups(week = 17) {
+    return Array.from({ length: 16 }, (_, index) => ({
+        event_id: `${week}-${index + 1}`,
+        date: `2026-12-${String(index + 1).padStart(2, '0')}T17:00:00Z`,
+        away: TEAM_CODES[index * 2],
+        home: TEAM_CODES[index * 2 + 1],
+        line: `${TEAM_CODES[index * 2]} -1`,
+        ou: 44.5
+    }));
+}
+
+function scheduleEvent(week, index, completed) {
+    const matchup = scheduleMatchups(week)[index];
+    return {
+        id: matchup.event_id,
+        date: matchup.date,
+        week: { number: week },
+        season: { year: 2026, type: 2 },
+        status: { type: { completed, state: completed ? 'post' : 'pre' } },
+        competitions: [{
+            odds: [],
+            competitors: [
+                { homeAway: 'away', team: { abbreviation: matchup.away }, score: completed ? 20 : undefined },
+                { homeAway: 'home', team: { abbreviation: matchup.home }, score: completed ? 17 : undefined }
+            ]
+        }]
+    };
+}
+
+function completedIssueHtml(week) {
+    return `<h1>Week ${week} Picks</h1>\n${scheduleMatchups(week).map(matchup =>
+        `<article class="game-card" data-game="${matchup.away}-${matchup.home}"><table><tr><td><b>Final Score:</b></td><td>${matchup.away} 20 - ${matchup.home} 17</td></tr></table></article>`
+    ).join('\n')}`;
+}
 
 function event(week, date, completed = false) {
     return { week: { number: week }, date, status: { type: { completed, state: completed ? 'post' : 'pre' } } };
@@ -86,6 +131,7 @@ const normalizedScheduleEvent = normalizeApiSportsEvent({
     game: {
         id: 123,
         date: '2026-09-20T17:00:00Z',
+        stage: 'Regular Season',
         week: 'Week 3',
         teams: { away: { name: 'New England Patriots' }, home: { name: 'Seattle Seahawks' } },
         scores: { away: { total: 10 }, home: { total: 13 } },
@@ -94,6 +140,7 @@ const normalizedScheduleEvent = normalizeApiSportsEvent({
 });
 assert.strictEqual(normalizedScheduleEvent.id, '123');
 assert.strictEqual(normalizedScheduleEvent.week.number, 3);
+assert.strictEqual(normalizedScheduleEvent.season.type, 2);
 assert.strictEqual(normalizedScheduleEvent.status.type.completed, true);
 assert.strictEqual(normalizedScheduleEvent.competitions[0].competitors[0].team.abbreviation, 'NE');
 assert.strictEqual(mergeProviderResults([
@@ -180,7 +227,154 @@ async function verifyRequestIsolation() {
     }
 }
 
-verifyRequestIsolation().catch(error => {
+async function verifyProjectionRecoveryGuardrails() {
+    const matchups = scheduleMatchups();
+    const stats = Object.fromEntries(TEAM_CODES.map(team => [
+        team, { pf_sum: 80, pa_sum: 64, wins: 2, gp: 4 }
+    ]));
+    validateProjectionInputs(matchups, stats, 17);
+    assert.throws(() => validateProjectionInputs(matchups.slice(0, 15), stats, 17), /expected 16/);
+    const duplicate = matchups.map(matchup => ({ ...matchup }));
+    duplicate[15] = { ...duplicate[0], event_id: 'duplicate-game' };
+    assert.throws(() => validateProjectionInputs(duplicate, stats, 17), /duplicate matchup/);
+    const invalid = matchups.map(matchup => ({ ...matchup }));
+    invalid[0].home = 'XXX';
+    assert.throws(() => validateProjectionInputs(invalid, stats, 17), /invalid teams/);
+    const invalidStats = { ...stats, BAL: { ...stats.BAL, gp: 0 } };
+    assert.throws(() => validateProjectionInputs(matchups, invalidStats, 17), /statistics are missing for BAL/);
+    const unclassifiedFallbackEvent = { ...scheduleEvent(17, 0, false), source: 'api-sports-schedule', season: { year: 2026 } };
+    assert.throws(() => validateScheduleEventCollection([unclassifiedFallbackEvent], 2026), /not marked as regular-season/);
+
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nfl-rotation-schedule-'));
+    const issuePath = path.join(root, 'nfle26-16.htm');
+    const statePath = path.join(root, 'nfl_rotation_state.json');
+    const viewportPath = path.join(root, 'nfleTMP.htm');
+    const archiveDir = path.join(root, 'archives', '2026');
+    const archivePath = path.join(archiveDir, 'nfle26-16F.htm');
+    fs.mkdirSync(archiveDir, { recursive: true });
+    const issueHtml = completedIssueHtml(16);
+    fs.writeFileSync(issuePath, issueHtml);
+    fs.writeFileSync(viewportPath, 'old viewport\n');
+    fs.writeFileSync(archivePath, 'archived week\n');
+    const issueHash = crypto.createHash('sha256').update(issueHtml.replace(/\r\n/g, '\n')).digest('hex');
+    const state = {
+        schema_version: 1,
+        season: 2026,
+        active_week: 16,
+        active_issue: 'nfle26-16.htm',
+        active_issue_sha256: issueHash
+    };
+    fs.writeFileSync(statePath, JSON.stringify(state));
+    const protectedFiles = [issuePath, statePath, viewportPath, archivePath];
+    const before = protectedFiles.map(file => fs.readFileSync(file));
+    const events = [
+        ...Array.from({ length: 16 }, (_, index) => scheduleEvent(16, index, true)),
+        ...Array.from({ length: 15 }, (_, index) => scheduleEvent(17, index, false))
+    ];
+    const recoveryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nfl-projection-recovery-'));
+    const recoveryIssuePath = path.join(recoveryRoot, 'nfle26-17.htm');
+    const recoveryHtml = '<h1>Week 17 Picks</h1><article class="game-card">partial</article>';
+    fs.writeFileSync(recoveryIssuePath, recoveryHtml);
+    const recoveryStatePath = path.join(recoveryRoot, 'nfl_rotation_state.json');
+    const recoveryState = {
+        schema_version: 1,
+        season: 2026,
+        active_week: 17,
+        active_issue: 'nfle26-17.htm',
+        active_issue_sha256: crypto.createHash('sha256').update(recoveryHtml).digest('hex')
+    };
+    fs.writeFileSync(recoveryStatePath, JSON.stringify(recoveryState));
+    const recoveryViewportPath = path.join(recoveryRoot, 'nfleTMP.htm');
+    const recoveryArchiveDir = path.join(recoveryRoot, 'archives', '2026');
+    fs.mkdirSync(recoveryArchiveDir, { recursive: true });
+    const recoveryArchivePath = path.join(recoveryArchiveDir, 'nfle26-16F.htm');
+    fs.writeFileSync(recoveryViewportPath, 'old viewport\n');
+    fs.writeFileSync(recoveryArchivePath, 'archived week\n');
+    const recoveryProtected = [recoveryIssuePath, recoveryStatePath, recoveryViewportPath, recoveryArchivePath];
+    const recoveryBefore = recoveryProtected.map(file => fs.readFileSync(file));
+    let generatorCalls = 0;
+
+    try {
+        await assert.rejects(rotate({ recordSuccess() {} }, {
+            rootDir: root,
+            season: 2026,
+            targetWeek: 17,
+            fetchEvents: async () => events
+        }), /expected 16 regular-season matchups, received 15/);
+        assert.deepStrictEqual(protectedFiles.map(file => fs.readFileSync(file)), before);
+
+        let fetched = false;
+        await assert.rejects(recoverProjections({ recordSuccess() {} }, {
+            rootDir: root,
+            season: 2026,
+            week: 15,
+            fetchEvents: async () => {
+                fetched = true;
+                return [];
+            }
+        }), /requested 2026 Week 15/);
+        assert.strictEqual(fetched, false);
+
+        const recoveryEvents = [
+            ...Array.from({ length: 16 }, (_, index) => scheduleEvent(16, index, true)),
+            ...events.slice(16)
+        ];
+        await assert.rejects(recoverProjections({ recordSuccess() {} }, {
+            rootDir: recoveryRoot,
+            season: 2026,
+            week: 17,
+            fetchEvents: async () => recoveryEvents,
+            mergeOdds: async matchups => matchups,
+            generate: () => { generatorCalls += 1; }
+        }), /expected 16 regular-season matchups, received 15/);
+        assert.strictEqual(generatorCalls, 0);
+        assert.deepStrictEqual(recoveryProtected.map(file => fs.readFileSync(file)), recoveryBefore);
+
+        const completeEvents = [
+            ...Array.from({ length: 16 }, (_, index) => scheduleEvent(16, index, true)),
+            ...Array.from({ length: 16 }, (_, index) => scheduleEvent(17, index, false))
+        ];
+        await recoverProjections({ recordSuccess() {} }, {
+            rootDir: recoveryRoot,
+            season: 2026,
+            week: 17,
+            fetchEvents: async () => completeEvents,
+            mergeOdds: async matchups => matchups,
+            generate: ({ handoff }) => {
+                generatorCalls += 1;
+                assert.strictEqual(handoff.matchups.length, 16);
+            }
+        });
+        assert.strictEqual(generatorCalls, 1);
+        assert.deepStrictEqual(recoveryProtected.map(file => fs.readFileSync(file)), recoveryBefore);
+        const recoveredHtml = completedIssueHtml(17);
+        fs.writeFileSync(recoveryIssuePath, recoveredHtml);
+        fs.writeFileSync(path.join(recoveryRoot, 'nfl_projection_recovery.json'), JSON.stringify({
+            schema_version: 1,
+            season: 2026,
+            active_week: 17,
+            active_issue: 'nfle26-17.htm',
+            source_state_sha256: recoveryState.active_issue_sha256,
+            recovered_issue_sha256: crypto.createHash('sha256').update(recoveredHtml).digest('hex'),
+            generated_by: 'manual-projection-recovery'
+        }));
+        assert.strictEqual(loadAndValidateRotationState(recoveryRoot, 2026).state.active_week, 17);
+        fs.appendFileSync(recoveryIssuePath, 'tampered');
+        assert.throws(() => loadAndValidateRotationState(recoveryRoot, 2026), /SHA-256/);
+
+        const weeklyWorkflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'nfl-weekly.yml'), 'utf8');
+        assert.match(weeklyWorkflow, /name: Archive completed NFL week\r?\n\s+if: \$\{\{ steps\.fetch\.outcome == 'success' \}\}/);
+        const recoveryWorkflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'nfl-projection-recovery.yml'), 'utf8');
+        assert.match(recoveryWorkflow, /^on:\r?\n  workflow_dispatch:/m);
+        assert.doesNotMatch(recoveryWorkflow, /^\s+(?:schedule|push):/m);
+        assert.match(recoveryWorkflow, /target_week:/);
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+        fs.rmSync(recoveryRoot, { recursive: true, force: true });
+    }
+}
+
+Promise.all([verifyRequestIsolation(), verifyProjectionRecoveryGuardrails()]).catch(error => {
     console.error(error);
     process.exitCode = 1;
 });

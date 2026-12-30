@@ -51,6 +51,7 @@ jobs:
         run: npm run fetch:nfl
 
       - name: Archive completed NFL week
+        if: ${{ steps.fetch.outcome == 'success' }}
         run: npm run archive:nfl
 
       - name: Generate next NFL week

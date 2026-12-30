@@ -28,6 +28,17 @@
         .ad-box a { color: #ffd700; }
         .ad-box .ad-image { margin-bottom: 14px; text-align: center; }
         .ad-box img { display: block; width: min(320px, 100%); height: auto; margin: 0 auto; }
+        .nba-edge-ad { padding: 0; overflow: hidden; background: #292d32; border-color: #494e54; }
+        .ad-box .nba-edge-ad__link { display: flex; align-items: center; gap: clamp(20px, 4vw, 42px); min-height: 200px; padding: clamp(22px, 5vw, 42px); color: #fff; text-align: left; text-decoration: none; font-family: Arial, sans-serif; }
+        .nba-edge-ad__art { flex: 0 0 clamp(72px, 10vw, 112px); }
+        .ad-box .nba-edge-ad__ball { width: 100%; max-width: none; height: auto; margin: 0; filter: drop-shadow(0 8px 8px rgba(0,0,0,.35)); animation: nba-edge-bounce 1.25s ease-in-out infinite; }
+        .nba-edge-ad__copy { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+        .nba-edge-ad__kicker { color: #8bcdf8; font: 800 12px/1.2 Arial, sans-serif; letter-spacing: 1.8px; text-transform: uppercase; }
+        .nba-edge-ad__headline { color: #fff; font: 800 clamp(24px, 4vw, 36px)/1.1 Arial, sans-serif; }
+        .nba-edge-ad__description { color: #e1e4e7; font: 16px/1.5 Arial, sans-serif; }
+        .nba-edge-ad__cta { display: inline-block; margin-top: 6px; padding: 10px 16px; border-radius: 5px; background: #187bc7; color: #fff; font: 700 14px/1.2 Arial, sans-serif; }
+        .nba-edge-ad__link:hover .nba-edge-ad__cta { background: #1167a8; }
+        @keyframes nba-edge-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
 
         .site-bar { background: #080808; border-bottom: 2px solid var(--red); color: #fff; font-family: Arial, sans-serif; }
         .site-bar-inner { max-width: 1030px; margin: 0 auto; padding: 8px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -42,7 +53,7 @@
         .site-bar a:focus-visible { outline: 3px solid #e8a43c; outline-offset: 2px; }
         .site-banner-link { display: block; width: min(1120px, 100%); margin: 0 auto; }
         .site-banner { display: block; width: 100%; height: auto; }
-        @media (prefers-reduced-motion: reduce) { .brand-mark img { animation: none; } }
+        @media (prefers-reduced-motion: reduce) { .brand-mark img, .nba-edge-ad__ball { animation: none; } }
 
         @media (max-width: 560px) {
             .site-bar-inner { flex-direction: column; align-items: flex-start; gap: 0; padding: 12px 12px 4px; }
@@ -62,6 +73,10 @@
             .ad-box { min-width: 0; padding: 16px; }
             .ad-box h2 { font-size: 19px; }
             .ad-box p { font-size: 15px; }
+            .ad-box .nba-edge-ad__link { gap: 16px; min-height: 0; padding: 18px; }
+            .nba-edge-ad__art { flex-basis: 64px; }
+            .nba-edge-ad__headline { font-size: 24px; }
+            .nba-edge-ad__description { font-size: 14px; }
         }
     </style>
 </head>
