@@ -8,6 +8,7 @@ import re
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent
 HANDOFF_FILE = ROOT / "nfl_data_handoff.json"
@@ -33,6 +34,7 @@ PUMPKIN_PIE_RELEASE_URL = "https://distrokid.com/hyperfollow/greggyfeeshandtheph
 THANKSGIVING_RELEASE_URL = "https://distrokid.com/hyperfollow/greggyfeeshandthephlops/the-thanksgiving?ref=release"
 NBA_EDGE_URL = "https://thenfledge.github.io/TheNBAEdge/index.html"
 NBA_EDGE_BASKETBALL_URL = "https://thenfledge.github.io/TheNBAEdge/images/legacy-basketball.svg"
+NFL_SCHEDULE_TIMEZONE = ZoneInfo("America/New_York")
 
 
 def confidence_bucket(wins, games):
@@ -91,7 +93,7 @@ def project_matchup(away, home, stats):
     return away_score, home_score
 
 
-def render_card(index, matchup, stats):
+def render_card(matchup, stats):
     away = matchup["away"]
     home = matchup["home"]
     line = escape(matchup["line"])
@@ -101,16 +103,30 @@ def render_card(index, matchup, stats):
     else:
         away_score, home_score = project_matchup(away, home, stats)
         content = (
-            f'<table><tr><td><b>Projected Score:</b></td>'
-            f'<td>{away} {away_score} - {home} {home_score}</td></tr>'
+            f'<table><tr class="projected-score"><td><b>Projected Score:</b></td>'
+            f'<td><strong>{away} {away_score} - {home} {home_score}</strong></td></tr>'
             f'<tr><td><b>Final Score:</b></td>'
             f'<td><!--FINAL-SCORE-{away}-{home}--></td></tr></table>'
         )
     return (
         f'<article class="game-card" data-game="{away}-{home}">'
-        f'<h2>Game {index}: {away} @ {home}</h2>'
+        f'<h2>{away} @ {home}</h2>'
         f'<p class="line">Line: {line}{total}</p>{content}</article>'
     )
+
+
+def matchup_datetime(matchup):
+    date_value = matchup.get("date")
+    if not date_value:
+        return None
+    game_time = datetime.fromisoformat(str(date_value).replace("Z", "+00:00"))
+    if game_time.tzinfo is None:
+        game_time = game_time.replace(tzinfo=timezone.utc)
+    return game_time.astimezone(NFL_SCHEDULE_TIMEZONE)
+
+
+def format_game_day(game_time):
+    return f"{game_time.strftime('%A')} {game_time.strftime('%b')} {game_time.day}, {game_time.year}"
 
 
 def render_advertisement():
@@ -132,7 +148,7 @@ def render_nbaedge_advertisement():
             <span class="nba-edge-ad__kicker">The NBA Edge</span>
             <strong class="nba-edge-ad__headline">Get the edge every day.</strong>
             <span class="nba-edge-ad__description">As the NFL season winds down, get daily NBA game projections from Greggy the Greek's PanaGeoTech formula.</span>
-            <span class="nba-edge-ad__cta">Explore The NBA Edge &rarr;</span>
+            <span class="nba-edge-ad__cta">Get The NBA Edge &rarr;</span>
         </span>
     </a>
 </section>"""
@@ -199,24 +215,45 @@ def render_chw_advertisement():
 
 def render_week(matchups, stats, week=None):
     sections = []
-    for group_start in range(0, 16, 4):
-        group = matchups[group_start:group_start + 4]
-        sections.extend(
-            render_card(group_start + index, matchup, stats)
-            for index, matchup in enumerate(group, 1)
-        )
-        if group_start + 4 >= 16:
-            sections.append(
-                render_thanksgiving_feeshvertisement()
-                if week in THANKSGIVING_AD_WEEKS
-                else render_feeshvertisement()
-            )
-        elif group_start == 0:
-            sections.append(render_nbaedge_advertisement())
-        elif group_start == 4:
-            sections.append(render_chw_advertisement())
+    dated_matchups = [(matchup, matchup_datetime(matchup)) for matchup in matchups]
+    if dated_matchups and all(game_time for _, game_time in dated_matchups):
+        dated_matchups.sort(key=lambda item: item[1])
+    else:
+        dated_matchups = [(matchup, None) for matchup in matchups]
+
+    game_groups = []
+    for matchup, game_time in dated_matchups:
+        game_day = game_time.date() if game_time else None
+        if not game_groups or game_groups[-1][0] != game_day:
+            game_groups.append((game_day, game_time, []))
+        game_groups[-1][2].append(matchup)
+
+    rendered_cards = 0
+    for game_day, game_time, group_matchups in game_groups:
+        if game_day:
+            day_id = f"game-day-{game_day.isoformat()}"
+            sections.append(f'<section class="game-day-group" data-game-day="{game_day.isoformat()}" aria-labelledby="{day_id}">')
+            sections.append(f'<h2 class="game-day" id="{day_id}">{format_game_day(game_time)}</h2>')
         else:
-            sections.append(render_advertisement())
+            sections.append('<section class="game-day-group">')
+        for matchup in group_matchups:
+            sections.append(render_card(matchup, stats))
+            rendered_cards += 1
+            if rendered_cards % 4 == 0:
+                group_number = rendered_cards // 4
+                if group_number == 4:
+                    sections.append(
+                        render_thanksgiving_feeshvertisement()
+                        if week in THANKSGIVING_AD_WEEKS
+                        else render_feeshvertisement()
+                    )
+                elif group_number == 1:
+                    sections.append(render_nbaedge_advertisement())
+                elif group_number == 2:
+                    sections.append(render_chw_advertisement())
+                else:
+                    sections.append(render_advertisement())
+        sections.append('</section>')
     return "\n".join(sections)
 
 

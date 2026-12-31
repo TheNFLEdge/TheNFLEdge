@@ -169,12 +169,42 @@ class NflProjectionTests(unittest.TestCase):
         for asset in ("nbaedge-banner.jpg", "gfeesh-thanksgiving-ad.jpg", "gfeesh-promo-ad.jpg"):
             self.assertTrue((PROJECTION.ROOT / "images" / asset).is_file())
 
+    def test_weekly_cards_group_by_eastern_date_and_emphasize_projected_scores(self):
+        data = self.valid_projection_data()
+        matchups = data["matchups"]
+        matchups[0]["date"] = "2027-01-01T01:15:00Z"
+        matchups[1]["date"] = "2027-01-03T00:30:00Z"
+        matchups[2]["date"] = "2027-01-03T01:00:00Z"
+        for matchup in matchups[3:15]:
+            matchup["date"] = "2027-01-03T17:00:00Z"
+        matchups[15]["date"] = "2027-01-04T17:00:00Z"
+
+        html = PROJECTION.render_week(matchups, data["team_stats"], 17)
+        soup = BeautifulSoup(html, "html.parser")
+        groups = soup.select("section.game-day-group")
+
+        self.assertEqual(
+            [heading.get_text() for heading in soup.select("h2.game-day")],
+            ["Thursday Dec 31, 2026", "Saturday Jan 2, 2027", "Sunday Jan 3, 2027", "Monday Jan 4, 2027"],
+        )
+        self.assertEqual([len(group.select(".game-card")) for group in groups], [1, 2, 12, 1])
+        self.assertTrue(all(group.select_one("h2.game-day") for group in groups))
+        self.assertTrue(all(":" not in heading.get_text() for heading in soup.select("h2.game-day")))
+        self.assertLess(html.index('class="game-day"'), html.index('data-game="'))
+        self.assertTrue(all(not card.h2.get_text().startswith("Game ") for card in soup.select(".game-card")))
+        projected_score = soup.select_one("tr.projected-score")
+        self.assertIsNotNone(projected_score.select_one("td strong"))
+        template = PROJECTION.TEMPLATE_FILE.read_text(encoding="utf-8")
+        self.assertIn(".projected-score td { color: #101820; font-family: Arial, sans-serif;", template)
+        self.assertIn('class="game-day-group" data-game-day=', html)
+
     def test_banner_ads_have_readable_overlay_and_caption_structure(self):
         nba = BeautifulSoup(PROJECTION.render_nbaedge_advertisement(), "html.parser")
         nba_link = nba.find("a")
         self.assertIn("nba-edge-ad__ball", nba_link.find("img")["class"])
         self.assertIn("Get the edge every day.", nba_link.get_text())
-        self.assertIn("Explore The NBA Edge", nba_link.get_text())
+        self.assertIn("Get The NBA Edge", nba_link.get_text())
+        self.assertNotIn("Explore The NBA Edge", nba_link.get_text())
 
         feesh = BeautifulSoup(PROJECTION.render_thanksgiving_feeshvertisement(), "html.parser")
         image = feesh.find("img")
@@ -211,12 +241,45 @@ class NflProjectionTests(unittest.TestCase):
     def test_archive_vault_includes_nba_edge_banner_after_archive_table(self):
         html = (PROJECTION.ROOT / "archives" / "index.html").read_text(encoding="utf-8")
         soup = BeautifulSoup(html, "html.parser")
-        summary = soup.select_one(".summary")
+        note = soup.select_one(".note")
         promo = soup.select_one("section.nba-edge-promo")
 
-        self.assertIs(summary.find_next_sibling("section"), promo)
+        self.assertIs(note.find_next_sibling("section"), promo)
         self.assertEqual(promo.find("a")["href"], PROJECTION.NBA_EDGE_URL)
         self.assertEqual(promo.find("img")["src"], PROJECTION.NBA_EDGE_BASKETBALL_URL)
+
+    def test_site_pages_share_navigation_and_archive_rows_link_to_seasons(self):
+        root = PROJECTION.ROOT
+        archive = BeautifulSoup((root / "archives" / "index.html").read_text(encoding="utf-8"), "html.parser")
+        about = BeautifulSoup((root / "about-greggy.htm").read_text(encoding="utf-8"), "html.parser")
+        disclaimer = BeautifulSoup((root / "disclaimer.html").read_text(encoding="utf-8"), "html.parser")
+        homepage = BeautifulSoup((root / "index.html").read_text(encoding="utf-8"), "html.parser")
+
+        tables = archive.select(".archive-section table")
+        self.assertEqual([section.h2.get_text() for section in archive.select(".archive-section")],
+                         ["Current Iteration", "Historical Archives"])
+        self.assertEqual(len(tables), 2)
+        for table in tables:
+            self.assertEqual([heading.get_text() for heading in table.select("thead th")],
+                             ["Season", "Record", "ATS"])
+            self.assertTrue(all(row.select_one("td .row-link") for row in table.select("tbody tr")))
+        self.assertEqual(archive.select_one('a[href="../about-greggy.htm#season-2025-results"]').get_text(), "2025")
+        self.assertNotIn("not available", archive.get_text().lower())
+        self.assertIn(".row-link::after", archive.style.get_text())
+
+        for page in (archive, about, disclaimer):
+            self.assertIsNotNone(page.select_one("header.site-bar nav.site-nav"))
+            self.assertEqual(len(page.select("header.site-bar nav.site-nav a")), 4)
+        self.assertIsNone(archive.select_one("header .site-banner"))
+        self.assertIsNone(about.select_one("header .site-banner"))
+        self.assertIsNone(disclaimer.select_one("header .site-banner"))
+        self.assertEqual(about.select_one(".site-banner-link")["href"], "index.html")
+        self.assertEqual(about.select_one(".site-banner-link img")["src"], "images/NFLBAN26.jpg")
+        self.assertEqual(about.select_one(".site-brand-sub a")["href"], "https://panageotech.com")
+        self.assertEqual(homepage.select_one(".brand-sub a")["href"], "https://panageotech.com")
+        self.assertIn("Check Out the Archives", about.get_text())
+        self.assertNotIn("Explore The NBA Edge", homepage.get_text())
+        self.assertNotIn("Explore The NBA Edge", archive.get_text())
 
     def test_weekly_template_generates_navigable_viewport_and_canonical_issue(self):
         data = self.valid_projection_data(week=3)
