@@ -28,6 +28,22 @@
             font-family: Georgia, "Times New Roman", serif;
         }
 
+        .site-bar { background: #080808; border-bottom: 2px solid var(--red); color: #fff; font-family: Arial, sans-serif; }
+        .site-bar-inner { max-width: 1120px; margin: 0 auto; padding: 8px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+        .site-brand-wrap { display: flex; flex-direction: column; align-items: flex-start; }
+        .site-brand { display: inline-flex; align-items: center; gap: 12px; color: #fff; font-size: 17px; font-weight: 900; text-decoration: none; white-space: nowrap; }
+        .brand-mark { display: grid; place-items: center; width: 43px; height: 43px; border: 1px solid #858585; border-radius: 9px; }
+        .brand-mark img { display: block; width: 40px; height: 40px; object-fit: contain; animation: helmet-turn 8s linear infinite; }
+        .brand-accent { color: #f05b6a; }
+        .site-brand-sub { margin: 3px 0 0 55px; color: #c3c3c3; font: 700 10px/1.2 Arial, sans-serif; letter-spacing: 1.5px; text-transform: uppercase; }
+        .site-brand-sub a { color: inherit; text-decoration: none; }
+        .site-brand-sub a:hover { color: #fff; text-decoration: underline; }
+        @keyframes helmet-turn { to { transform: rotateY(360deg); } }
+        .site-nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+        .site-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; color: #eee; font-size: 13px; font-weight: 700; text-decoration: none; }
+        .site-nav a:hover { color: #ff9aa6; }
+        .site-bar a:focus-visible { outline: 3px solid #e8a43c; outline-offset: 2px; }
+
         .page {
             max-width: 1100px;
             margin: 0 auto;
@@ -97,7 +113,7 @@
             width: 100%;
             border-collapse: collapse;
             background: var(--panel);
-            min-width: 600px;
+            min-width: 450px;
         }
 
         th, td {
@@ -118,6 +134,7 @@
         td {
             font-size: 16px;
             line-height: 1.45;
+            font-family: Arial, Helvetica, sans-serif;
         }
 
         tbody tr:nth-child(even) td {
@@ -128,6 +145,14 @@
             font-weight: 700;
             color: var(--navy);
         }
+
+        .archive-section + .archive-section { margin-top: 32px; }
+        .archive-section h2 { margin: 28px 0 12px; color: var(--navy); font-size: clamp(22px, 3vw, 30px); }
+        .summary tbody tr { position: relative; }
+        .summary tbody tr:hover td { background: rgba(0, 32, 91, .08); }
+        .row-link { color: inherit; font-weight: 700; text-decoration: none; }
+        .row-link::after { position: absolute; inset: 0; content: ""; }
+        .row-link:focus-visible::after { outline: 3px solid #e8a43c; outline-offset: -3px; }
 
         .text-muted { color: var(--muted); }
 
@@ -158,6 +183,10 @@
         @keyframes nba-edge-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
 
         @media (max-width: 640px) {
+            .site-bar-inner { flex-direction: column; align-items: flex-start; gap: 0; padding: 12px 12px 4px; }
+            .site-brand-sub { margin-left: 50px; }
+            .site-nav { width: 100%; justify-content: space-between; }
+            .site-nav a { padding: 0 6px; }
             .page {
                 padding: 24px 14px 52px;
             }
@@ -172,10 +201,27 @@
             .nba-edge-ad__description { font-size: 14px; }
         }
 
-        @media (prefers-reduced-motion: reduce) { .nba-edge-ad__ball { animation: none; } }
+        @media (prefers-reduced-motion: reduce) { .brand-mark img, .nba-edge-ad__ball { animation: none; } }
     </style>
 </head>
 <body>
+    <header class="site-bar">
+        <div class="site-bar-inner">
+            <div class="site-brand-wrap">
+                <a class="site-brand" href="../index.html" aria-label="The NFL Edge home">
+                    <span class="brand-mark"><img src="../images/Hat3.png" alt=""></span>
+                    <span>THE NFL <span class="brand-accent">EDGE</span></span>
+                </a>
+                <span class="site-brand-sub">Powered by <a href="https://panageotech.com">PanaGeoTech</a></span>
+            </div>
+            <nav class="site-nav" aria-label="Main navigation">
+                <a href="../index.html">Home</a>
+                <a href="index.html" aria-current="page">Archives</a>
+                <a href="../about-greggy.htm">About</a>
+                <a href="../disclaimer.html">Disclaimer</a>
+            </nav>
+        </div>
+    </header>
     <div class="page">
         <div class="card">
             <div class="tag">The NFL Edge</div>
@@ -183,47 +229,54 @@
             <p class="intro">A season-by-season jump page for the historical NFL picks, score projections, and weekly game analysis from the archive years.</p>
 
             <div class="actions">
-                <a class="button" href="../nfle26-C00.htm">Back to the 2026 homepage</a>
+                <a class="button" href="../index.html">Back to the NFL Edge home</a>
                 <a class="button secondary" href="../nfleTMP.htm">View the next week</a>
             </div>
 
-            <div class="summary">
-                <table aria-label="NFL archive seasons">
-                    <thead>
-                        <tr>
-                            <th>Season</th>
-                            <th>Record</th>
-                            <th>ATS</th>
-                            <th>Archive</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr><td class="season">2026</td><td>Pending</td><td>Pending</td><td><a href="./2026/26_NFLEArch.htm">Open 2026 archive</a></td></tr>
-                        <tr><td class="season">2025</td><td>242-30 (88.9%)</td><td>Not available</td><td>Season results pending archive recovery</td></tr>
-                        <tr><td class="season">2020</td><td>Not available</td><td>Not available</td><td><a href="./2020/nfle.htm">Open 2020 archive</a></td></tr>
-                        <tr><td class="season">2017</td><td>Not available</td><td>Not available</td><td><a href="./2017/nfle.htm">Open 2017 archive</a></td></tr>
-                        <tr><td class="season">2016</td><td>166-89 (65.10%)</td><td>151-105 (58.98%)</td><td><a href="./2016/16arch.html">Open 2016 archive</a></td></tr>
-                        <tr><td class="season">2015</td><td>162-94 (63.28%)</td><td>151-105 (58.98%)</td><td><a href="./2015/nfl15arch.html">Open 2015 archive</a></td></tr>
-                        <tr><td class="season">2014</td><td>83-48 (63.36%)</td><td>63-70 (47.37%)</td><td><a href="./2014/14arch.html">Open 2014 archive</a></td></tr>
-                        <tr><td class="season">2013</td><td>164-93 (63.81%)</td><td>136-121 (52.92%)</td><td><a href="./2013/nfl13arch.xhtml">Open 2013 archive</a></td></tr>
-                        <tr><td class="season">2012</td><td>160-97 (62%)</td><td>139-116 (55%)</td><td><a href="./2012/12arch.htm">Open 2012 archive</a></td></tr>
-                        <tr><td class="season">2011</td><td>176 winners (68%)</td><td>Not available</td><td><a href="./2011/11arch.html">Open 2011 archive</a></td></tr>
-                        <tr><td class="season">2010</td><td>Not available</td><td>Preseason: 86%</td><td><a href="./2010/10arch.html">Open 2010 archive</a></td></tr>
-                        <tr><td class="season">2009</td><td>175-77 (69%)</td><td>Not available</td><td><a href="./2009/09arch.html">Open 2009 archive</a></td></tr>
-                        <tr><td class="season">2008</td><td>159-91 (64%)</td><td>Not available</td><td><a href="./2008/08arch.html">Open 2008 archive</a></td></tr>
-                        <tr><td class="season">2007</td><td>160-96 (63%)</td><td>Not available</td><td><a href="./2007/07arch.html">Open 2007 archive</a></td></tr>
-                        <tr><td class="season">2006</td><td>163-93 (64%)</td><td>Not available</td><td><a href="./2006/06archives.html">Open 2006 archive</a></td></tr>
-                        <tr><td class="season">2005</td><td>167-88 (65%)</td><td>Not available</td><td><a href="./2005/05Archives.htm">Open 2005 archive</a></td></tr>
-                        <tr><td class="season">2004</td><td>162-94 (63%)</td><td>Not available</td><td><a href="./2004/04Archives.htm">Open 2004 archive</a></td></tr>
-                        <tr><td class="season">2003</td><td>169-87 (66%)</td><td>Not available</td><td><a href="./2003/03Archives.htm">Open 2003 archive</a></td></tr>
-                        <tr><td class="season">2002</td><td>156-100 (61%)</td><td>Not available</td><td><a href="./2002/02Archives.htm">Open 2002 archive</a></td></tr>
-                        <tr><td class="season">2001</td><td>153-94 (62%)</td><td>Not available</td><td><a href="./2001/01Archives.htm">Open 2001 archive</a></td></tr>
-                        <tr><td class="season">2000</td><td>132-82 (62%)</td><td>Not available</td><td><a href="./2000/00Archives.htm">Open 2000 archive</a></td></tr>
-                    </tbody>
-                </table>
-            </div>
+            <section class="archive-section" aria-labelledby="current-iteration-heading">
+                <h2 id="current-iteration-heading">Current Iteration</h2>
+                <div class="summary">
+                    <table aria-label="2026 and 2025 NFL Edge seasons">
+                        <thead><tr><th>Season</th><th>Record</th><th>ATS</th></tr></thead>
+                        <tbody>
+                            <tr><td class="season"><a class="row-link" href="./2026/26_NFLEArch.htm">2026</a></td><td>Pending</td><td>Pending</td></tr>
+                            <tr><td class="season"><a class="row-link" href="../about-greggy.htm#season-2025-results">2025</a></td><td>242-30 (88.9%)</td><td>--</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
 
-            <div class="note">Records are taken from the available season summaries. Older archive links are retained for future recovery; unavailable ATS totals are marked explicitly.</div>
+            <section class="archive-section" aria-labelledby="historical-archives-heading">
+                <h2 id="historical-archives-heading">Historical Archives</h2>
+                <div class="summary">
+                    <table aria-label="Historical NFL Edge archive seasons">
+                        <thead><tr><th>Season</th><th>Record</th><th>ATS</th></tr></thead>
+                        <tbody>
+                            <tr><td class="season"><a class="row-link" href="./2020/nfle.htm">2020</a></td><td>--</td><td>--</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2017/nfle.htm">2017</a></td><td>--</td><td>--</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2016/16arch.html">2016</a></td><td>166-89 (65.10%)</td><td>151-105 (58.98%)</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2015/nfl15arch.html">2015</a></td><td>162-94 (63.28%)</td><td>151-105 (58.98%)</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2014/14arch.html">2014</a></td><td>83-48 (63.36%)</td><td>63-70 (47.37%)</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2013/nfl13arch.xhtml">2013</a></td><td>164-93 (63.81%)</td><td>136-121 (52.92%)</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2012/12arch.htm">2012</a></td><td>160-97 (62%)</td><td>139-116 (55%)</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2011/11arch.html">2011</a></td><td>176 winners (68%)</td><td>--</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2010/10arch.html">2010</a></td><td>--</td><td>Preseason: 86%</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2009/09arch.html">2009</a></td><td>175-77 (69%)</td><td>--</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2008/08arch.html">2008</a></td><td>159-91 (64%)</td><td>--</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2007/07arch.html">2007</a></td><td>160-96 (63%)</td><td>--</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2006/06archives.html">2006</a></td><td>163-93 (64%)</td><td>--</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2005/05Archives.htm">2005</a></td><td>167-88 (65%)</td><td>--</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2004/04Archives.htm">2004</a></td><td>162-94 (63%)</td><td>--</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2003/03Archives.htm">2003</a></td><td>169-87 (66%)</td><td>--</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2002/02Archives.htm">2002</a></td><td>156-100 (61%)</td><td>--</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2001/01Archives.htm">2001</a></td><td>153-94 (62%)</td><td>--</td></tr>
+                            <tr><td class="season"><a class="row-link" href="./2000/00Archives.htm">2000</a></td><td>132-82 (62%)</td><td>--</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <div class="note">Records are taken from available season summaries. Older archive links are retained for future recovery; unavailable totals are shown as --.</div>
 
             <section class="nba-edge-promo" aria-label="The NBA Edge promotion">
                 <a href="https://thenfledge.github.io/TheNBAEdge/index.html" target="_blank" rel="noopener noreferrer">
@@ -232,7 +285,7 @@
                         <span class="nba-edge-ad__kicker">The NBA Edge</span>
                         <strong class="nba-edge-ad__headline">Get the edge every day.</strong>
                         <span class="nba-edge-ad__description">As the NFL season winds down, get daily NBA game projections from Greggy the Greek's PanaGeoTech formula.</span>
-                        <span class="nba-edge-ad__cta">Explore The NBA Edge &rarr;</span>
+                        <span class="nba-edge-ad__cta">Get The NBA Edge &rarr;</span>
                     </span>
                 </a>
             </section>

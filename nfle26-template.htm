@@ -15,12 +15,16 @@
         h1 { margin: 0; color: var(--navy); font-size: clamp(38px, 7vw, 70px); line-height: 1; }
         .intro { font-size: 20px; line-height: 1.45; }
         .game-list { display: grid; gap: 16px; margin-top: 48px; }
+        .game-day-group { display: grid; grid-column: 1 / -1; gap: 16px; }
+        .game-day { margin: 0 0 4px; color: #17212e; font: 700 24px/1.2 Georgia, "Times New Roman", serif; }
         .game-card { padding: 22px; }
         .game-card h2 { margin: 0 0 6px; color: var(--navy); font-size: 24px; }
         .line, .pending { margin: 0 0 16px; font: 700 14px/1.4 Arial, sans-serif; }
         table { width: 100%; border-collapse: collapse; font-size: 17px; }
         td { padding: 8px 0; border-top: 1px solid rgba(16, 24, 32, .18); }
         td:first-child { width: 42%; }
+        .projected-score td { color: #101820; font-family: Arial, sans-serif; font-size: 18px; font-weight: 700; }
+        .projected-score td + td { font-size: 20px; font-weight: 800; }
         .pending { color: var(--red); }
         .ad-box { padding: 18px; color: var(--white); background: #111; border-color: #444; }
         .ad-box h2 { margin: 0 0 10px; color: var(--white); font: 700 21px/1.2 Arial, sans-serif; }
@@ -64,6 +68,8 @@
             h1 { font-size: clamp(34px, 12vw, 52px); overflow-wrap: anywhere; }
             .intro { font-size: 17px; line-height: 1.4; }
             .game-list { gap: 12px; margin-top: 28px; }
+            .game-day-group { gap: 12px; }
+            .game-day { font-size: 21px; }
             .game-card { min-width: 0; padding: 16px; }
             .game-card h2 { font-size: 20px; overflow-wrap: anywhere; }
             .line, .pending { font-size: 13px; overflow-wrap: anywhere; }

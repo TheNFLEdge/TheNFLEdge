@@ -9,8 +9,24 @@
         :root { --ink: #101820; --navy: #00205b; --red: #bf0a30; --gray: #c7c9cb; --white: #fff; }
         * { box-sizing: border-box; }
         body { margin: 0; color: var(--ink); background: var(--gray); font-family: Georgia, "Times New Roman", serif; }
+        .site-bar { background: #080808; border-bottom: 2px solid var(--red); color: #fff; font-family: Arial, sans-serif; }
+        .site-bar-inner { max-width: 1120px; margin: 0 auto; padding: 8px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+        .site-brand-wrap { display: flex; flex-direction: column; align-items: flex-start; }
+        .site-brand { display: inline-flex; align-items: center; gap: 12px; color: #fff; font-size: 17px; font-weight: 900; text-decoration: none; white-space: nowrap; }
+        .brand-mark { display: grid; place-items: center; width: 43px; height: 43px; border: 1px solid #858585; border-radius: 9px; }
+        .brand-mark img { display: block; width: 40px; height: 40px; object-fit: contain; animation: helmet-turn 8s linear infinite; }
+        .brand-accent { color: #f05b6a; }
+        .site-brand-sub { margin: 3px 0 0 55px; color: #c3c3c3; font: 700 10px/1.2 Arial, sans-serif; letter-spacing: 1.5px; text-transform: uppercase; }
+        .site-brand-sub a { color: inherit; text-decoration: none; }
+        .site-brand-sub a:hover { color: #fff; text-decoration: underline; }
+        @keyframes helmet-turn { to { transform: rotateY(360deg); } }
+        .site-nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+        .site-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; color: #eee; font-size: 13px; font-weight: 700; text-decoration: none; }
+        .site-nav a:hover { color: #ff9aa6; }
+        .site-bar a:focus-visible { outline: 3px solid #e8a43c; outline-offset: 2px; }
+        .site-banner-link { display: block; width: min(1120px, 100%); margin: 0 auto; }
+        .site-banner { display: block; width: 100%; height: auto; }
         .content { width: min(860px, 100%); margin: 0 auto; padding: clamp(28px, 6vw, 64px) clamp(18px, 5vw, 48px); }
-        .back { display: inline-block; margin-bottom: 22px; color: var(--navy); font: 700 13px Arial, sans-serif; letter-spacing: 1px; text-transform: uppercase; }
         .kicker { margin: 0 0 10px; color: var(--red); font: 700 13px Arial, sans-serif; letter-spacing: 2.5px; text-transform: uppercase; }
         h1 { margin: 0 0 24px; color: var(--navy); font-size: clamp(34px, 7vw, 60px); line-height: 1.02; }
         h2 { margin: 36px 0 10px; color: var(--red); font-size: clamp(22px, 3.4vw, 28px); }
@@ -23,15 +39,38 @@
         .results { font-size: 17px; line-height: 1.6; }
         a:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
         footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid rgba(16, 24, 32, .25); color: #303840; font: 12px/1.5 Arial, sans-serif; }
+        @media (max-width: 700px) {
+            .site-bar-inner { flex-direction: column; align-items: flex-start; gap: 0; padding: 12px 12px 4px; }
+            .site-brand-sub { margin-left: 50px; }
+            .site-nav { width: 100%; justify-content: space-between; }
+            .site-nav a { padding: 0 6px; }
+        }
+        @media (prefers-reduced-motion: reduce) { .brand-mark img { animation: none; } }
     </style>
 </head>
 <body>
+    <header class="site-bar">
+        <div class="site-bar-inner">
+            <div class="site-brand-wrap">
+                <a class="site-brand" href="index.html" aria-label="The NFL Edge home">
+                    <span class="brand-mark"><img src="images/Hat3.png" alt=""></span>
+                    <span>THE NFL <span class="brand-accent">EDGE</span></span>
+                </a>
+                <span class="site-brand-sub">Powered by <a href="https://panageotech.com">PanaGeoTech</a></span>
+            </div>
+            <nav class="site-nav" aria-label="Main navigation">
+                <a href="index.html">Home</a>
+                <a href="archives/index.html">Archives</a>
+                <a href="about-greggy.htm" aria-current="page">About</a>
+                <a href="disclaimer.html">Disclaimer</a>
+            </nav>
+        </div>
+    </header>
     <main class="content">
-        <a class="back" href="index.html">&larr; Back to The NFL Edge</a>
         <p class="kicker">The man behind the edge</p>
         <h1>About The NFL Edge</h1>
 
-        <p>In 2025, Greggy the Greek brought an old formula back to life—and put it to the test. A retrospective run across the 2025 regular season produced a 242–30 straight-up record: almost 89% winners. Almost as good as our 2015 Edition of <a href="https://thenfledge.github.io/TheNBAEdge/index.html">The NBA Edge</a>. For Greggy, it was a powerful reminder of what he had achieved, thought he had lost, but never went away -- the the ability to "PICK THE WINNERS!".</p>
+        <p id="season-2025-results">In 2025, Greggy the Greek brought an old formula back to life—and put it to the test. A retrospective run across the 2025 regular season produced a 242–30 straight-up record: almost 89% winners. Almost as good as our 2015 Edition of <a href="https://thenfledge.github.io/TheNBAEdge/index.html">The NBA Edge</a>. For Greggy, it was a powerful reminder of what he had achieved, thought he had lost, but never went away -- the the ability to "PICK THE WINNERS!".</p>
 
         <figure>
             <img src="images/NFLEdge3.jpg" alt="Illustration of two football analysts at The NFL Edge desk" width="1415" height="1111">
@@ -73,12 +112,15 @@
 
         <h3>Get the Winners... Get the Edge</h3>
         <p>We are BACK once again, for now, The NFL Edge remains a free, no-sign-up, no-BULLSHIT resource for NFL picks and score projections. <br><center><strong>Get the winners... Get the Edge. TheNFLEdge.com.</strong></center></p>
-        <p class="results"><a href="nfleTMP.htm">View the NFL score projections</a> &nbsp;|&nbsp; <a href="archives/index.html">Explore the archives</a></p>
+        <p class="results"><a href="nfleTMP.htm">View the NFL score projections</a> &nbsp;|&nbsp; <a href="archives/index.html">Check Out the Archives</a></p>
         <p><strong>The end—for now.</strong></p>
 
         <footer>
-            The NFL Edge | Powered by PanaGeoTech | <a href="disclaimer.html">Disclaimer</a>
+            The NFL Edge | Powered by <a href="https://panageotech.com">PanaGeoTech</a> | <a href="disclaimer.html">Disclaimer</a>
         </footer>
     </main>
+    <a class="site-banner-link" href="index.html" aria-label="Return to The NFL Edge homepage">
+        <img class="site-banner" src="images/NFLBAN26.jpg" alt="The NFL Edge">
+    </a>
 </body>
 </html>
